@@ -151,6 +151,10 @@ impl Tts {
         self.player.stop();
     }
 
+    pub fn is_speaking(&self) -> bool {
+        self.player.is_playing()
+    }
+
     pub fn set_volume(&self, volume: f32) {
         self.player.set_volume(volume);
     }

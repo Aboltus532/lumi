@@ -1,4 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
+import { useEvent } from "./useEvent";
 
 export type ProviderKind = "ollama" | "open_ai_compatible";
 
@@ -44,6 +46,22 @@ export interface ReactionSettings {
   ignored: string[];
 }
 
+export interface VisionSettings {
+  enabled: boolean;
+  /** Program names of the games Lumi may look at. */
+  games: string[];
+  every_seconds: number;
+  daily_looks: number;
+  /** Empty means the chat model. */
+  model: string;
+}
+
+export interface VisionStatus {
+  phase: "off" | "watching" | "looking" | "limit";
+  usage: { looks: number; tokens: number; cost: number };
+  error: string | null;
+}
+
 export interface PersonaSettings {
   enabled: boolean;
   /** Personality text by character id. */
@@ -60,6 +78,8 @@ export interface GamesStatus {
   current: { exe: string; name: string; session_minutes: number; total_minutes: number } | null;
   /** Programs with a window: file name and title. */
   programs: [string, string][];
+  /** Games seen before: file name and title. */
+  seen: [string, string][];
 }
 
 export interface McpServerConfig {
@@ -79,6 +99,7 @@ export interface Settings {
   avatar: AvatarSettings;
   reactions: ReactionSettings;
   persona: PersonaSettings;
+  vision: VisionSettings;
   check_updates: boolean;
   tools_enabled: boolean;
   mcp_servers: Record<string, McpServerConfig>;
@@ -285,6 +306,15 @@ export const personaCreate = (picture: string, hint: string) => invoke<{ text: s
 export const personaKeep = (character: string, text: string, replace: boolean) => invoke<void>("persona_keep", { character, text, replace });
 export const gamesStatus = () => invoke<GamesStatus>("games_status");
 export const companionPoke = (part: string) => invoke<void>("companion_poke", { part });
+export const visionStatus = () => invoke<VisionStatus>("vision_status");
+export const visionLook = () => invoke<void>("vision_look");
+/** Follows whether Lumi may look at the game, is looking, and what it took today. */
+export function useVision() {
+  const [status, setStatus] = useState<VisionStatus | null>(null);
+  useEvent<VisionStatus>("vision", setStatus);
+  useEffect(() => void visionStatus().then(setStatus).catch(() => {}), []);
+  return status;
+}
 export const companionPreview = () => invoke<void>("companion_preview");
 export interface UpdateInfo {
   version: string;

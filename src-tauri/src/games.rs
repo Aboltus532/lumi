@@ -1,6 +1,6 @@
 //! Which game is running, from any launcher, and how long it has been played.
 //!
-//! Only names, paths and window sizes are looked at. Lumi never opens a game's memory or lists
+//! Only names, paths and window sizes are looked at here (pictures are made by `capture.rs`, with consent). Lumi never opens a game's memory or lists
 //! its modules, which anti-cheat systems would rightly dislike.
 
 use crate::steam;
@@ -109,7 +109,7 @@ mod system {
                 Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION},
             },
             UI::WindowsAndMessaging::{
-                EnumWindows, GetForegroundWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsWindowVisible,
+                EnumWindows, GetForegroundWindow, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindowVisible,
             },
         },
     };
@@ -169,27 +169,56 @@ mod system {
         map
     }
 
-    pub(super) fn programs() -> Vec<Program> {
-        let mut titles = titles();
-        let front = unsafe { GetForegroundWindow() };
-        let full = if !front.is_invalid() && covers_screen(front) { pid_of(front) } else { 0 };
+    /// Every process: id and lower case file name.
+    fn processes() -> Vec<(u32, String)> {
         let mut all = Vec::new();
         unsafe {
             let Ok(snapshot) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return all };
             let mut entry = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
             let mut more = Process32FirstW(snapshot, &mut entry).is_ok();
             while more {
-                let pid = entry.th32ProcessID;
                 let len = entry.szExeFile.iter().position(|c| *c == 0).unwrap_or(0);
-                let exe = String::from_utf16_lossy(&entry.szExeFile[..len]).to_lowercase();
-                // Without a window it is a service or a helper, not something being played.
-                if let Some(title) = titles.remove(&pid) {
-                    let path = path_of(pid).unwrap_or_else(|| exe.clone().into());
-                    all.push(Program { path, exe, title, fullscreen: pid == full && pid != 0 });
-                }
+                all.push((entry.th32ProcessID, String::from_utf16_lossy(&entry.szExeFile[..len]).to_lowercase()));
                 more = Process32NextW(snapshot, &mut entry).is_ok();
             }
             let _ = CloseHandle(snapshot);
+        }
+        all
+    }
+
+    /// The largest visible window of a program.
+    pub fn window_of(exe: &str) -> Option<GameWindow> {
+        unsafe extern "system" fn each(window: HWND, param: LPARAM) -> BOOL {
+            let all = unsafe { &mut *(param.0 as *mut Vec<(HWND, u32, i64)>) };
+            let mut r = RECT::default();
+            if unsafe { IsWindowVisible(window).as_bool() && GetWindowRect(window, &mut r).is_ok() } {
+                all.push((window, pid_of(window), (r.right - r.left) as i64 * (r.bottom - r.top) as i64));
+            }
+            true.into()
+        }
+        let pids: Vec<u32> = processes().into_iter().filter(|(_, name)| name == exe).map(|(pid, _)| pid).collect();
+        let mut windows: Vec<(HWND, u32, i64)> = Vec::new();
+        let _ = unsafe { EnumWindows(Some(each), LPARAM(&mut windows as *mut _ as isize)) };
+        let (window, _, _) = windows.into_iter().filter(|(_, pid, _)| pids.contains(pid)).max_by_key(|(_, _, area)| *area)?;
+        let front = unsafe { GetForegroundWindow() };
+        Some(GameWindow {
+            handle: window.0 as isize,
+            front: !front.is_invalid() && pids.contains(&pid_of(front)),
+            minimized: unsafe { IsIconic(window) }.as_bool(),
+        })
+    }
+
+    pub(super) fn programs() -> Vec<Program> {
+        let mut titles = titles();
+        let front = unsafe { GetForegroundWindow() };
+        let full = if !front.is_invalid() && covers_screen(front) { pid_of(front) } else { 0 };
+        let mut all = Vec::new();
+        for (pid, exe) in processes() {
+            // Without a window it is a service or a helper, not something being played.
+            if let Some(title) = titles.remove(&pid) {
+                let path = path_of(pid).unwrap_or_else(|| exe.clone().into());
+                all.push(Program { path, exe, title, fullscreen: pid == full && pid != 0 });
+            }
         }
         all
     }
@@ -266,12 +295,23 @@ mod system {
     pub fn product_name(_: &Path) -> Option<String> {
         None
     }
+    pub fn window_of(_: &str) -> Option<GameWindow> {
+        None
+    }
     pub(super) fn known() -> Known {
         Known::default()
     }
 }
 
 use system::product_name;
+pub use system::window_of;
+
+pub struct GameWindow {
+    pub handle: isize,
+    /// The user is in this program right now.
+    pub front: bool,
+    pub minimized: bool,
+}
 
 /// Programs with a window, so the user can mark one as a game: (exe, title).
 pub fn windowed_programs() -> Vec<(String, String)> {
@@ -345,6 +385,14 @@ impl Tracker {
     pub fn current(&self) -> Option<Playing> {
         let s = self.state.lock().unwrap();
         s.session.as_ref().filter(|x| x.announced).map(|x| playing(x, &s.stats))
+    }
+
+    /// Games Lumi has ever seen running, most played first: (exe, name).
+    pub fn seen(&self) -> Vec<(String, String)> {
+        let s = self.state.lock().unwrap();
+        let mut all: Vec<_> = s.stats.iter().map(|(exe, st)| (st.seconds, exe.clone(), st.name.clone())).collect();
+        all.sort_by(|a, b| b.0.cmp(&a.0));
+        all.into_iter().map(|(_, exe, name)| (exe, name)).collect()
     }
 
     /// Looks at the system once; call every few seconds.

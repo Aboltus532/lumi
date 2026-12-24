@@ -253,10 +253,55 @@ pub async fn stream_turn(
     Ok(calls.finish())
 }
 
+/// A whole answer with what it took.
+#[derive(Debug, Default, PartialEq)]
+pub struct Answer {
+    pub text: String,
+    pub tokens: u64,
+    /// US dollars; only OpenRouter tells.
+    pub cost: f64,
+}
+
+/// One short answer, not streamed, with its length limited.
+pub async fn complete(cfg: &Settings, api_key: Option<&str>, messages: &[Value]) -> Result<Answer, String> {
+    let mut body = match cfg.provider {
+        ProviderKind::Ollama => json!({"options": {"temperature": cfg.temperature, "num_predict": 1500}}),
+        ProviderKind::OpenAiCompatible => json!({"temperature": cfg.temperature, "max_tokens": 1500}),
+    };
+    if crate::voice::cloud::shares_chat_key(cfg) {
+        body["usage"] = json!({"include": true});
+        body["reasoning"] = json!({"effort": "low"});
+    }
+    body["model"] = json!(cfg.model);
+    body["messages"] = json!(messages);
+    body["stream"] = json!(false);
+    let resp = post(cfg, api_key, &body, Some(Duration::from_secs(90))).await?;
+    let status = resp.status();
+    let text = resp.text().await.map_err(|e| e.to_string())?;
+    if !status.is_success() {
+        return Err(format!("Сервер ответил {status}: {}", text.chars().take(300).collect::<String>()));
+    }
+    parse_answer(cfg.provider, &text)
+}
+
+fn parse_answer(provider: ProviderKind, body: &str) -> Result<Answer, String> {
+    let v: Value = serde_json::from_str(body.trim()).map_err(|e| format!("Непонятный ответ сервера: {e}"))?;
+    if let Some(err) = v.get("error").filter(|e| !e.is_null()) {
+        return Err(err["message"].as_str().or(err.as_str()).map_or_else(|| err.to_string(), str::to_owned));
+    }
+    let number = |p: &str| v.pointer(p).and_then(Value::as_u64).unwrap_or(0);
+    let (text, tokens) = match provider {
+        ProviderKind::Ollama => ("/message/content", number("/prompt_eval_count") + number("/eval_count")),
+        ProviderKind::OpenAiCompatible => ("/choices/0/message/content", number("/usage/prompt_tokens") + number("/usage/completion_tokens")),
+    };
+    let text = v.pointer(text).and_then(Value::as_str).unwrap_or_default().to_owned();
+    Ok(Answer { text, tokens, cost: v.pointer("/usage/cost").and_then(Value::as_f64).unwrap_or(0.0) })
+}
+
 async fn send(cfg: &Settings, api_key: Option<&str>, messages: &[Value], tools: &[ToolDef]) -> Result<reqwest::Response, String> {
-    let (path, mut body) = match cfg.provider {
-        ProviderKind::Ollama => ("/api/chat", json!({"options": {"temperature": cfg.temperature}})),
-        ProviderKind::OpenAiCompatible => ("/chat/completions", json!({"temperature": cfg.temperature})),
+    let mut body = match cfg.provider {
+        ProviderKind::Ollama => json!({"options": {"temperature": cfg.temperature}}),
+        ProviderKind::OpenAiCompatible => json!({"temperature": cfg.temperature}),
     };
     body["model"] = json!(cfg.model);
     body["messages"] = json!(messages);
@@ -267,7 +312,18 @@ async fn send(cfg: &Settings, api_key: Option<&str>, messages: &[Value], tools: 
             .map(|t| json!({"type": "function", "function": {"name": t.name, "description": t.description, "parameters": t.parameters}}))
             .collect();
     }
-    let mut req = client().post(format!("{}{path}", base(cfg))).json(&body);
+    post(cfg, api_key, &body, None).await
+}
+
+async fn post(cfg: &Settings, api_key: Option<&str>, body: &Value, timeout: Option<Duration>) -> Result<reqwest::Response, String> {
+    let path = match cfg.provider {
+        ProviderKind::Ollama => "/api/chat",
+        ProviderKind::OpenAiCompatible => "/chat/completions",
+    };
+    let mut req = client().post(format!("{}{path}", base(cfg))).json(body);
+    if let Some(timeout) = timeout {
+        req = req.timeout(timeout);
+    }
     if let (ProviderKind::OpenAiCompatible, Some(key)) = (cfg.provider, api_key) {
         req = req.bearer_auth(key);
     }
@@ -327,6 +383,15 @@ mod tests {
         assert_eq!(parse_line(p, ": OPENROUTER PROCESSING").unwrap(), Parsed::default());
         assert_eq!(parse_line(p, r#"data: {"choices":[{"delta":{"role":"assistant"}}]}"#).unwrap(), Parsed::default());
         assert_eq!(parse_line(p, r#"data: {"error":{"message":"Invalid API key"}}"#).unwrap_err(), "Invalid API key");
+    }
+
+    #[test]
+    fn whole_answers_tell_their_price() {
+        let a = parse_answer(ProviderKind::OpenAiCompatible, r#"{"choices":[{"message":{"content":"Ого!"}}],"usage":{"prompt_tokens":1800,"completion_tokens":20,"cost":0.00019}}"#);
+        assert_eq!(a.unwrap(), Answer { text: "Ого!".into(), tokens: 1820, cost: 0.00019 });
+        let a = parse_answer(ProviderKind::Ollama, r#"{"message":{"content":"Да"},"done":true,"prompt_eval_count":10,"eval_count":2}"#);
+        assert_eq!(a.unwrap(), Answer { text: "Да".into(), tokens: 12, cost: 0.0 });
+        assert_eq!(parse_answer(ProviderKind::OpenAiCompatible, r#"{"error":{"message":"No credits"}}"#).unwrap_err(), "No credits");
     }
 
     fn collect(p: ProviderKind, lines: &[&str]) -> Vec<ToolCall> {

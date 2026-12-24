@@ -5,6 +5,7 @@ import type { Stage } from "../lib/stage";
 import { useEvent } from "../lib/useEvent";
 import Bubble from "./Bubble";
 import Chat from "./Chat";
+import Eye from "./Eye";
 import Lamp from "./Lamp";
 
 const poke: typeof import("./CharacterCanvas").poke = (...args) => void import("./CharacterCanvas").then((m) => m.poke(...args));
@@ -68,6 +69,7 @@ export default function Home({ visible, onCharacters }: { visible: boolean; onCh
         <div className="halo" />
         <div className="floor" />
         {!avatar?.enabled && <Bubble />}
+        <Eye />
         {here ? (
           <div className="figure" key={avatar.character} onClick={(e) => poke(stage.current, e.currentTarget, e.clientX, e.clientY)}>
             <Suspense>

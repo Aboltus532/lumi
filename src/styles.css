@@ -1503,6 +1503,36 @@ legend {
   align-self: flex-start;
 }
 
+.eye {
+  position: absolute;
+  right: 18px;
+  bottom: 30px;
+  z-index: 3;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 50%;
+  background: rgb(12 18 28 / 0.75);
+  color: var(--lamp);
+}
+
+.eye[data-phase="looking"] {
+  opacity: 1;
+  background: var(--lamp);
+  color: #16202c;
+}
+
+.eye[data-phase="limit"] {
+  color: inherit;
+}
+
+.avatar .eye {
+  right: 6px;
+  bottom: 6px;
+}
+
 .subform {
   display: grid;
   gap: 16px;

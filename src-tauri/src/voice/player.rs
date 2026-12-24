@@ -73,6 +73,10 @@ impl Player {
         self.0.queue.lock().unwrap().generation
     }
 
+    pub fn is_playing(&self) -> bool {
+        self.0.queue.lock().unwrap().rate != 0
+    }
+
     /// Sets the loudness (0..1); speech already playing changes at once.
     pub fn set_volume(&self, volume: f32) {
         self.0.queue.lock().unwrap().gain = gain(volume);

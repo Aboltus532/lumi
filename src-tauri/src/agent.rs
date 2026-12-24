@@ -24,6 +24,10 @@ use std::{
 };
 use tokio::sync::oneshot;
 
+/// Answers a question about the game on the screen.
+pub type Look = Arc<dyn Fn(String) -> futures_util::future::BoxFuture<'static, Result<String, String>> + Send + Sync>;
+
+const LOOK: &str = "look_at_game";
 const MAX_STEPS: usize = 8;
 const MAX_RESULT: usize = 12_000;
 const CONFIRM_TIMEOUT: Duration = Duration::from_secs(300);
@@ -75,6 +79,7 @@ pub struct Agent {
     always: Mutex<HashSet<String>>,
     next: AtomicU64,
     on_timer: Arc<dyn Fn(String) + Send + Sync>,
+    look: Look,
 }
 
 fn builtins() -> Vec<Tool> {
@@ -110,6 +115,13 @@ fn builtins() -> Vec<Tool> {
         tool("open_path", false, "Open a file or folder on this computer, as a double click would.", json!({"path": text("Full path")}), json!(["path"])),
     ];
     if cfg!(windows) {
+        all.push(tool(
+            LOOK,
+            true,
+            "Look at the screen of the game the user is playing now. Use it when they ask what is happening or what to do in the game.",
+            json!({"question": text("What to find out from the picture")}),
+            json!(["question"]),
+        ));
         all.push(tool("current_game", true, "The game the user is playing right now and for how long.", json!({}), json!([])));
         all.push(tool(
             "steam_games",
@@ -154,7 +166,7 @@ fn clip(mut s: String) -> String {
 }
 
 impl Agent {
-    pub fn new(plugins: Arc<Plugins>, mcp: Arc<mcp::Manager>, games: Arc<games::Tracker>, journal: PathBuf, on_timer: Arc<dyn Fn(String) + Send + Sync>) -> Self {
+    pub fn new(plugins: Arc<Plugins>, mcp: Arc<mcp::Manager>, games: Arc<games::Tracker>, journal: PathBuf, on_timer: Arc<dyn Fn(String) + Send + Sync>, look: Look) -> Self {
         Self {
             plugins,
             mcp,
@@ -164,6 +176,7 @@ impl Agent {
             always: Mutex::default(),
             next: AtomicU64::new(1),
             on_timer,
+            look,
         }
     }
 
@@ -208,7 +221,8 @@ impl Agent {
         messages: &[Message],
         mut emit: impl FnMut(StreamEvent),
     ) -> Result<(), String> {
-        let tools = if cfg.tools_enabled { self.tools() } else { Vec::new() };
+        let mut tools = if cfg.tools_enabled { self.tools() } else { Vec::new() };
+        tools.retain(|t| cfg.vision.enabled || t.def.name != LOOK);
         let defs: Vec<ToolDef> = tools.iter().map(|t| t.def.clone()).collect();
         let mut history = llm::start_conversation(cfg, messages);
         let has_body = !cfg.avatar.character.is_empty();
@@ -326,6 +340,7 @@ impl Agent {
                 }
                 open::that_detached(&path).map(|_| "Opened".into()).map_err(|e| e.to_string())
             }
+            LOOK => (self.look)(text("question")?.to_owned()).await,
             "current_game" => Ok(match self.games.current() {
                 Some(p) => json!({"game": p.name, "minutes_this_session": p.session_minutes, "hours_total": p.total_minutes / 60}).to_string(),
                 None => "No game is running".into(),
@@ -466,7 +481,7 @@ mod tests {
     fn agent(name: &str) -> Arc<Agent> {
         let dir = std::env::temp_dir().join(format!("lumi-agent-{name}-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
-        Arc::new(Agent::new(Plugins::new(dir.clone(), Arc::new(NoBridge)), Arc::default(), Arc::default(), dir.join("tools.jsonl"), Arc::new(|_| {})))
+        Arc::new(Agent::new(Plugins::new(dir.clone(), Arc::new(NoBridge)), Arc::default(), Arc::default(), dir.join("tools.jsonl"), Arc::new(|_| {}), Arc::new(|_| Box::pin(async { Err("no game".into()) }))))
     }
 
     async fn run(agent: &Arc<Agent>, cfg: &Settings, answer: Option<Decision>) -> Vec<StreamEvent> {

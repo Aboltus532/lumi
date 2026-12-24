@@ -11,6 +11,8 @@ mod proc;
 mod settings;
 mod steam;
 mod updates;
+mod capture;
+mod vision;
 mod voice;
 
 use agent::{Agent, Decision, StreamEvent};
@@ -97,6 +99,7 @@ async fn save_settings(
 ) -> Result<(), String> {
     state.settings.save(settings.clone()).map_err(|e| format!("Не удалось сохранить настройки: {e}"))?;
     voice.tts.configure(&settings);
+    app.state::<vision::Vision>().retry();
     apply_mcp(&app, &settings);
     apply_avatar(&app, &settings)?;
     apply_push_to_talk(&app, &settings.voice)
@@ -386,7 +389,22 @@ fn persona_keep(state: State<'_, AppState>, character: String, text: String, rep
 async fn games_status(games: State<'_, Arc<games::Tracker>>) -> Result<Value, String> {
     let current = games.current();
     let running = tauri::async_runtime::spawn_blocking(games::windowed_programs).await.map_err(|e| e.to_string())?;
-    Ok(json!({"current": current, "programs": running}))
+    Ok(json!({"current": current, "programs": running, "seen": games.seen()}))
+}
+
+#[tauri::command]
+fn vision_status(app: AppHandle) -> vision::Status {
+    vision::status(&app)
+}
+
+/// "Look now": the remark, or the reason there is none, also appears above the character.
+#[tauri::command]
+async fn vision_look(app: AppHandle) -> Result<(), String> {
+    let result = vision::look(&app, vision::Why::Now).await.map(|_| ());
+    if let Err(e) = &result {
+        companion::show(&app, &companion::Line { text: e.clone(), tags: vec![] }, false);
+    }
+    result
 }
 
 /// The user clicked the character: `part` is "head" or "body".
@@ -544,7 +562,14 @@ pub fn run() {
             let games = Arc::new(games::Tracker::new(data.join("games.json")));
             app.manage(games.clone());
             companion::watch(app.handle().clone(), games.clone());
-            let agent = Agent::new(plugins.clone(), Arc::default(), games, data.join("tools.jsonl"), Arc::new(on_timer));
+            app.manage(vision::Vision::new(data.join("vision.json")));
+            vision::watch(app.handle().clone());
+            let eyes = app.handle().clone();
+            let look: agent::Look = Arc::new(move |question| {
+                let app = eyes.clone();
+                Box::pin(async move { vision::look(&app, vision::Why::Question(question)).await.map(Option::unwrap_or_default) })
+            });
+            let agent = Agent::new(plugins.clone(), Arc::default(), games, data.join("tools.jsonl"), Arc::new(on_timer), look);
             app.manage(plugins.clone());
             app.manage(Arc::new(agent));
             tauri::async_runtime::spawn(async move {
@@ -606,6 +631,8 @@ pub fn run() {
             avatar_set,
             avatar_add,
             avatar_remove,
+            vision_status,
+            vision_look,
             updates::update_check,
             updates::update_install
         ])

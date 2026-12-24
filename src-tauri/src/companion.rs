@@ -93,7 +93,7 @@ fn pick<'a>(lines: &[&'a str]) -> &'a str {
     lines[u32::from_le_bytes(b) as usize % lines.len()]
 }
 
-fn parse(text: &str) -> Line {
+pub fn parse(text: &str) -> Line {
     let mut filter = TagFilter::default();
     let (mut out, tags) = filter.push(text);
     out.push_str(&filter.finish().0);
@@ -105,7 +105,7 @@ pub fn is_mood(tag: &str) -> bool {
     matches!(tag, "happy" | "sad" | "angry" | "surprised" | "relaxed" | "shy")
 }
 
-fn show(app: &AppHandle, line: &Line, speak: bool) {
+pub fn show(app: &AppHandle, line: &Line, speak: bool) {
     let _ = app.emit("companion", line);
     if speak {
         app.state::<VoiceEngine>().tts.speak_as(line.text.clone(), line.tags.iter().copied().find(|t| is_mood(t)));

@@ -22,6 +22,7 @@ pub struct Settings {
     pub avatar: AvatarSettings,
     pub reactions: ReactionSettings,
     pub persona: PersonaSettings,
+    pub vision: VisionSettings,
     /// Ask GitHub for a newer version when Lumi starts.
     pub check_updates: bool,
     /// Lets the model call tools; every tool with side effects still asks first.
@@ -43,6 +44,7 @@ impl Default for Settings {
             avatar: AvatarSettings::default(),
             reactions: ReactionSettings::default(),
             persona: PersonaSettings::default(),
+            vision: VisionSettings::default(),
             check_updates: true,
             tools_enabled: true,
             mcp_servers: BTreeMap::new(),
@@ -116,6 +118,26 @@ pub struct PersonaSettings {
     pub enabled: bool,
     /// Personality text by character id.
     pub texts: BTreeMap<String, String>,
+}
+
+/// Looking at the game's window.
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct VisionSettings {
+    pub enabled: bool,
+    /// Program names of the games Lumi may look at.
+    pub games: Vec<String>,
+    pub every_seconds: u32,
+    /// Pictures a day, so a forgotten switch cannot run up a bill.
+    pub daily_looks: u32,
+    /// A model on the same server as the chat; empty means the chat model.
+    pub model: String,
+}
+
+impl Default for VisionSettings {
+    fn default() -> Self {
+        Self { enabled: false, games: vec![], every_seconds: 30, daily_looks: 500, model: String::new() }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]

@@ -13,6 +13,7 @@ let settings: Settings = {
   temperature: 0.7,
   voice: { stt_model: "stt-base", language: "ru", speak_replies: true, tts_voice: "neural:tts-denis", cloud: { model: "elevenlabs/eleven-v4-turbo", voice: "sarah", mood: true }, volume: 0.6, push_to_talk: "F9" },
   avatar: { enabled: false, character: "avatar-cardigan", click_through: false },
+  vision: { enabled: true, games: ["lighthouse.exe"], every_seconds: 30, daily_looks: 500, model: "" },
   reactions: { games: "phrases", every_minutes: 45, speak: true, added: [], ignored: ["player.exe"] },
   persona: { enabled: true, texts: {} },
   check_updates: true,
@@ -171,7 +172,9 @@ export function install() {
           console.log("portrait", (args.picture as string).length);
           return { text: "Ты мягкая и внимательная. Говоришь негромко, любишь слова «давай по порядку» и вечера с какао.", seen: true };
         case "games_status":
-          return { current: { exe: "lighthouse.exe", name: "Маяк", session_minutes: 72, total_minutes: 1300 }, programs: [["notes.exe", "Заметки"], ["paint.exe", "Рисунок"]] };
+          return { current: { exe: "lighthouse.exe", name: "Маяк", session_minutes: 72, total_minutes: 1300 }, programs: [["notes.exe", "Заметки"], ["paint.exe", "Рисунок"]], seen: [["garden.exe", "Каменный сад"]] };
+        case "vision_status":
+          return { phase: "watching", usage: { looks: 42, tokens: 79800, cost: 0.0091 }, error: null };
         case "companion_poke":
         case "companion_preview":
           return void emit("companion", { text: "Маяк! Поехали! Только не забудьте про воду.", tags: ["happy", "cheer"] });

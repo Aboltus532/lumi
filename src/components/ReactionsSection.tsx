@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import VisionSection from "./VisionSection";
 import { companionPreview, errorText, GamesStatus, gamesStatus, isCloud, ReactionMode, Settings } from "../lib/api";
 
 const MODES: [ReactionMode, string, string][] = [
@@ -56,19 +57,21 @@ export default function ReactionsSection({ settings, dirty, onChange }: { settin
         </div>
         {r.games === "ai" && (
           <small className={cloud ? "lit" : undefined}>
-            {cloud ? "Модель облачная: её провайдер будет получать название игры и время в ней." : "Модель работает на этом компьютере, название игры его не покидает."} Что происходит на экране, Lumi не видит.
+            {cloud ? "Модель облачная: её провайдер будет получать название игры и время в ней." : "Модель работает на этом компьютере, название игры его не покидает."}
           </small>
         )}
       </div>
+      {(r.games !== "off" || settings.vision.enabled) && (
+        <label className="check">
+          <input type="checkbox" checked={r.speak} onChange={(e) => patch({ speak: e.target.checked })} />
+          <span>
+            Говорить вслух
+            <small>Иначе реплика появится только в облачке над персонажем.</small>
+          </span>
+        </label>
+      )}
       {r.games !== "off" && (
         <>
-          <label className="check">
-            <input type="checkbox" checked={r.speak} onChange={(e) => patch({ speak: e.target.checked })} />
-            <span>
-              Говорить вслух
-              <small>Иначе реплика появится только в облачке над персонажем.</small>
-            </span>
-          </label>
           <div className="field">
             <label htmlFor="every">Напоминать о себе во время игры</label>
             <select id="every" value={r.every_minutes} onChange={(e) => patch({ every_minutes: Number(e.target.value) })}>
@@ -88,6 +91,8 @@ export default function ReactionsSection({ settings, dirty, onChange }: { settin
           </div>
         </>
       )}
+
+      <VisionSection settings={settings} status={status} dirty={dirty} onChange={onChange} />
 
       <h2>Что запущено</h2>
       <p className="muted">Lumi узнаёт игры из Steam, Epic, GOG, Riot, Xbox и Ubisoft, игры из списка Windows и полноэкранные программы. Если ошиблась, поправьте.</p>

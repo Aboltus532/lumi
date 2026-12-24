@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import { getSize, HEADROOM, onSize } from "../lib/size";
 import type { Stage } from "../lib/stage";
 import Bubble from "./Bubble";
+import Eye from "./Eye";
 import CharacterCanvas, { poke } from "./CharacterCanvas";
 
 const PLACE_KEY = "lumi.avatar.place3";
@@ -61,6 +62,7 @@ export default function Avatar() {
   return (
     <div className="avatar" title="Перетаскивайте мышью, колесо меняет размер">
       <Bubble />
+      <Eye />
       <div
         className="figure"
         onPointerDown={(e) => e.button === 0 && (press.current = { x: e.clientX, y: e.clientY })}
