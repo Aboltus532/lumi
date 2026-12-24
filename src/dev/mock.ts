@@ -11,7 +11,7 @@ let settings: Settings = {
   model: "qwen3:8b",
   system_prompt: "Ты — Lumi, дружелюбный голосовой ассистент.",
   temperature: 0.7,
-  voice: { stt_model: "stt-base", language: "ru", speak_replies: true, tts_voice: "neural:tts-denis", cloud: { model: "elevenlabs/eleven-v4-turbo", voice: "sarah", mood: true }, push_to_talk: "F9" },
+  voice: { stt_model: "stt-base", language: "ru", speak_replies: true, tts_voice: "neural:tts-denis", cloud: { model: "elevenlabs/eleven-v4-turbo", voice: "sarah", mood: true }, volume: 0.6, push_to_talk: "F9" },
   avatar: { enabled: false, character: "avatar-cardigan", click_through: false },
   reactions: { games: "phrases", every_minutes: 45, speak: true, added: [], ignored: ["player.exe"] },
   persona: { enabled: true, texts: {} },

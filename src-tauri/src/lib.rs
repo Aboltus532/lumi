@@ -255,6 +255,12 @@ fn set_speech_key(key: String) -> Result<(), String> {
     settings::set_speech_key(key.trim()).map_err(|e| format!("Не удалось сохранить ключ: {e}"))
 }
 
+/// Lets the slider be heard before it is saved; without a value the saved volume returns.
+#[tauri::command]
+fn voice_volume(state: State<'_, AppState>, voice: State<'_, VoiceEngine>, volume: Option<f32>) {
+    voice.tts.set_volume(volume.unwrap_or_else(|| state.settings.get().voice.volume));
+}
+
 #[tauri::command]
 fn voice_stop_speaking(voice: State<'_, VoiceEngine>) {
     voice.tts.stop();
@@ -572,6 +578,7 @@ pub fn run() {
             cloud_voice_test,
             speech_key_source,
             set_speech_key,
+            voice_volume,
             voice_stop_speaking,
             tool_decide,
             tool_journal,

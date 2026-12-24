@@ -24,6 +24,8 @@ export interface VoiceSettings {
   speak_replies: boolean;
   tts_voice: string;
   cloud: CloudVoice;
+  /** 0..1 */
+  volume: number;
   push_to_talk: string;
 }
 
@@ -225,6 +227,8 @@ export const cloudVoices = () => invoke<CloudModel[]>("cloud_voices");
 export const cloudVoiceTest = (text: string, cloud: CloudVoice) => invoke<void>("cloud_voice_test", { text, cloud });
 export const speechKeySource = () => invoke<"own" | "chat" | null>("speech_key_source");
 export const setSpeechKey = (key: string) => invoke<void>("set_speech_key", { key });
+/** Heard at once; `null` returns the saved volume. */
+export const voiceVolume = (volume: number | null) => invoke<void>("voice_volume", { volume });
 export const voiceStopSpeaking = () => invoke<void>("voice_stop_speaking");
 
 export function voiceDownload(id: string, onEvent: (e: DownloadEvent) => void) {

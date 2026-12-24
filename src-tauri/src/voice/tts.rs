@@ -151,7 +151,12 @@ impl Tts {
         self.player.stop();
     }
 
+    pub fn set_volume(&self, volume: f32) {
+        self.player.set_volume(volume);
+    }
+
     pub fn configure(&self, cfg: &Settings) {
+        self.set_volume(cfg.voice.volume);
         *self.chosen.lock().unwrap() =
             Chosen { local: cfg.voice.tts_voice.clone(), cloud: cfg.voice.cloud.clone(), shared_key: cloud::shares_chat_key(cfg) };
         *self.failure.lock().unwrap() = None;

@@ -9,8 +9,9 @@ use std::{
     time::{Duration, Instant},
 };
 
-#[derive(Default)]
 struct Queue {
+    /// Multiplier for the samples, see [`gain`].
+    gain: f32,
     samples: VecDeque<f32>,
     /// Sample rate of the open device; 0 while it is closed.
     rate: u32,
@@ -19,6 +20,17 @@ struct Queue {
     level: f32,
     /// Bumped by `stop`; audio made for an older generation is dropped.
     generation: u64,
+}
+
+impl Default for Queue {
+    fn default() -> Self {
+        Self { gain: 1.0, samples: VecDeque::new(), rate: 0, waiting: vec![], level: 0.0, generation: 0 }
+    }
+}
+
+/// The ear hears loudness on a curve: squaring makes the middle of the slider sound like half.
+fn gain(volume: f32) -> f32 {
+    if volume.is_finite() { volume.clamp(0.0, 1.0).powi(2) } else { 1.0 }
 }
 
 struct Inner {
@@ -59,6 +71,11 @@ impl Player {
 
     pub fn generation(&self) -> u64 {
         self.0.queue.lock().unwrap().generation
+    }
+
+    /// Sets the loudness (0..1); speech already playing changes at once.
+    pub fn set_volume(&self, volume: f32) {
+        self.0.queue.lock().unwrap().gain = gain(volume);
     }
 
     /// Silences everything queued and invalidates speech still being synthesized.
@@ -137,12 +154,14 @@ fn build<T: SizedSample + FromSample<f32>>(
         config,
         move |out: &mut [T], _| {
             let mut q = shared.queue.lock().unwrap();
+            let gain = q.gain;
+            // Measured before the volume, so quiet speech still moves the lips.
             let mut energy = 0.0f32;
             let frames = (out.len() / channels).max(1);
             for frame in out.chunks_mut(channels) {
                 let s = q.samples.pop_front().unwrap_or(0.0);
                 energy += s * s;
-                frame.fill(T::from_sample(s));
+                frame.fill(T::from_sample(s * gain));
             }
             // Ordinary speech has an RMS around 0.05-0.2; scale that to most of 0..1.
             let loud = ((energy / frames as f32).sqrt() * 6.0).min(1.0);
@@ -156,6 +175,12 @@ fn build<T: SizedSample + FromSample<f32>>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn volume_follows_hearing_and_stays_in_range() {
+        assert_eq!([0.0, 0.5, 1.0, 7.0, -1.0].map(gain), [0.0, 0.25, 1.0, 1.0, 0.0]);
+        assert_eq!(gain(f32::NAN), 1.0);
+    }
 
     /// Plays an inaudibly quiet tone on the default device: `cargo test -- --ignored quiet_tone`.
     #[test]

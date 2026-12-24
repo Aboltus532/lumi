@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ComponentStatus, errorText, EVENT_SPEECH_ERROR, VoiceInfo, voiceComponents, voiceListVoices, VoiceSettings, voiceStopSpeaking, voiceTest } from "../lib/api";
+import { ComponentStatus, errorText, EVENT_SPEECH_ERROR, VoiceInfo, voiceComponents, voiceListVoices, VoiceSettings, voiceStopSpeaking, voiceTest, voiceVolume } from "../lib/api";
 import { useEvent } from "../lib/useEvent";
 import CloudVoiceField from "./CloudVoiceField";
 import Downloads from "./Downloads";
@@ -26,6 +26,9 @@ export default function VoiceSection({ voice, onChange }: { voice: VoiceSettings
     voiceListVoices().then(setVoices).catch((e) => setError(errorText(e)));
   };
   useEffect(refresh, []);
+  // The slider works on speech that is already playing; leaving without saving brings the old volume back.
+  useEffect(() => void voiceVolume(voice.volume).catch(() => {}), [voice.volume]);
+  useEffect(() => () => void voiceVolume(null).catch(() => {}), []);
   useEvent<string>(EVENT_SPEECH_ERROR, setError);
 
   const has = (id: string) => items.some((c) => c.id === id && c.installed);
@@ -46,6 +49,10 @@ export default function VoiceSection({ voice, onChange }: { voice: VoiceSettings
         <input type="checkbox" checked={voice.speak_replies} onChange={(e) => onChange({ speak_replies: e.target.checked })} />
         <span>Озвучивать ответы</span>
       </label>
+      <div className="field">
+        <label htmlFor="volume">Громкость голоса: {Math.round(voice.volume * 100)}%</label>
+        <input id="volume" type="range" min={0} max={1} step={0.05} value={voice.volume} onChange={(e) => onChange({ volume: Number(e.target.value) })} />
+      </div>
       {error && (
         <div className="banner error" role="alert">
           {error}
@@ -61,7 +68,7 @@ export default function VoiceSection({ voice, onChange }: { voice: VoiceSettings
             <optgroup label="Windows">{group(voices.filter((v) => !isNeural(v)))}</optgroup>
           </select>
           <button onClick={() => voiceTest("Привет! Я Люми. Так звучит мой голос.", voice.tts_voice).catch((e) => setError(errorText(e)))}>Послушать</button>
-          <button onClick={() => voiceStopSpeaking()}>Тише</button>
+          <button onClick={() => voiceStopSpeaking()}>Остановить</button>
         </div>
       </div>
       <div className="field">

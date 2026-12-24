@@ -62,6 +62,8 @@ pub struct VoiceSettings {
     pub tts_voice: String,
     /// Paid voice used instead of the local one, which then steps in when the cloud fails.
     pub cloud: CloudVoice,
+    /// Loudness of speech, 0..1.
+    pub volume: f32,
     /// Hold-to-talk shortcut such as "Ctrl+Shift+Space"; empty turns it off.
     pub push_to_talk: String,
 }
@@ -74,6 +76,7 @@ impl Default for VoiceSettings {
             speak_replies: false,
             tts_voice: String::new(),
             cloud: CloudVoice::default(),
+            volume: 1.0,
             push_to_talk: "Ctrl+Shift+Space".into(),
         }
     }

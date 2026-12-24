@@ -105,7 +105,7 @@ export default function CloudVoiceField({ cloud, onChange, onError }: Props) {
             <button onClick={() => run(cloudVoiceTest(SAMPLE, cloud))} disabled={!source || !cloud.voice}>
               Послушать облачный голос
             </button>
-            <button onClick={() => voiceStopSpeaking()}>Тише</button>
+            <button onClick={() => voiceStopSpeaking()}>Остановить</button>
           </div>
           <small className="muted">Текст ответов уходит в OpenRouter и компании, которой принадлежит голос. Если облако недоступно, ответ договорит голос с этого компьютера.</small>
         </div>
