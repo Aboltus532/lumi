@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { ComponentStatus, errorText, VoiceInfo, voiceComponents, voiceListVoices, VoiceSettings, voiceStopSpeaking, voiceTest } from "../lib/api";
+import { ComponentStatus, errorText, EVENT_SPEECH_ERROR, VoiceInfo, voiceComponents, voiceListVoices, VoiceSettings, voiceStopSpeaking, voiceTest } from "../lib/api";
+import { useEvent } from "../lib/useEvent";
+import CloudVoiceField from "./CloudVoiceField";
 import Downloads from "./Downloads";
 
 const LANGUAGES: [string, string][] = [
@@ -24,6 +26,7 @@ export default function VoiceSection({ voice, onChange }: { voice: VoiceSettings
     voiceListVoices().then(setVoices).catch((e) => setError(errorText(e)));
   };
   useEffect(refresh, []);
+  useEvent<string>(EVENT_SPEECH_ERROR, setError);
 
   const has = (id: string) => items.some((c) => c.id === id && c.installed);
   const sttReady = has("whisper-cli") && has(voice.stt_model);
@@ -43,8 +46,14 @@ export default function VoiceSection({ voice, onChange }: { voice: VoiceSettings
         <input type="checkbox" checked={voice.speak_replies} onChange={(e) => onChange({ speak_replies: e.target.checked })} />
         <span>Озвучивать ответы</span>
       </label>
+      {error && (
+        <div className="banner error" role="alert">
+          {error}
+        </div>
+      )}
+      <CloudVoiceField cloud={voice.cloud} onChange={(cloud) => onChange({ cloud })} onError={setError} />
       <div className="field">
-        <label htmlFor="tts_voice">Голос</label>
+        <label htmlFor="tts_voice">{voice.cloud.model ? "Запасной голос на этом компьютере" : "Голос на этом компьютере"}</label>
         <div className="row">
           <select id="tts_voice" value={voice.tts_voice} onChange={(e) => onChange({ tts_voice: e.target.value })}>
             <option value="">Как в Windows</option>
@@ -89,11 +98,6 @@ export default function VoiceSection({ voice, onChange }: { voice: VoiceSettings
         <input id="ptt" value={voice.push_to_talk} placeholder="Ctrl+Shift+Space или F9" onChange={(e) => onChange({ push_to_talk: e.target.value })} />
         <small>Удерживайте, пока говорите. Пустое поле выключает клавишу.</small>
       </div>
-      {error && (
-        <div className="banner error" role="alert">
-          {error}
-        </div>
-      )}
     </>
   );
 }

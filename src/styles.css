@@ -1503,6 +1503,13 @@ legend {
   align-self: flex-start;
 }
 
+.subform {
+  display: grid;
+  gap: 16px;
+  padding-left: 16px;
+  border-left: 2px solid color-mix(in srgb, var(--lamp) 45%, transparent);
+}
+
 .update {
   display: grid;
   justify-items: start;

@@ -58,8 +58,10 @@ pub struct VoiceSettings {
     /// Whisper language code, or "auto".
     pub language: String,
     pub speak_replies: bool,
-    /// Exact Windows voice name; empty means the system default.
+    /// Local voice: an exact Windows voice name or "neural:<id>"; empty means the system default.
     pub tts_voice: String,
+    /// Paid voice used instead of the local one, which then steps in when the cloud fails.
+    pub cloud: CloudVoice,
     /// Hold-to-talk shortcut such as "Ctrl+Shift+Space"; empty turns it off.
     pub push_to_talk: String,
 }
@@ -71,8 +73,25 @@ impl Default for VoiceSettings {
             language: "auto".into(),
             speak_replies: false,
             tts_voice: String::new(),
+            cloud: CloudVoice::default(),
             push_to_talk: "Ctrl+Shift+Space".into(),
         }
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct CloudVoice {
+    /// OpenRouter speech model; empty keeps speech on this computer.
+    pub model: String,
+    pub voice: String,
+    /// Tell the voice the mood of each reply.
+    pub mood: bool,
+}
+
+impl Default for CloudVoice {
+    fn default() -> Self {
+        Self { model: String::new(), voice: String::new(), mood: true }
     }
 }
 
@@ -169,16 +188,16 @@ impl SettingsStore {
     }
 }
 
-const KEYRING_SERVICE: &str = "app.lumi.assistant";
-const KEYRING_USER: &str = "api_key";
+/// A test build keeps its keys apart from the user's.
+const KEYRING_SERVICE: &str = match option_env!("LUMI_TEST_KEYRING") {
+    Some(name) => name,
+    None => "app.lumi.assistant",
+};
+const CHAT_KEY: &str = "api_key";
+const SPEECH_KEY: &str = "speech_key";
 
-fn key_entry() -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new(KEYRING_SERVICE, KEYRING_USER)
-}
-
-/// Reads the provider API key from Windows Credential Manager.
-pub fn api_key() -> keyring::Result<Option<String>> {
-    match key_entry()?.get_password() {
+fn read_key(user: &str) -> keyring::Result<Option<String>> {
+    match keyring::Entry::new(KEYRING_SERVICE, user)?.get_password() {
         Ok(key) => Ok(Some(key)),
         Err(keyring::Error::NoEntry) => Ok(None),
         Err(e) => Err(e),
@@ -186,8 +205,8 @@ pub fn api_key() -> keyring::Result<Option<String>> {
 }
 
 /// Stores the key, or removes it when `key` is empty.
-pub fn set_api_key(key: &str) -> keyring::Result<()> {
-    let entry = key_entry()?;
+fn write_key(user: &str, key: &str) -> keyring::Result<()> {
+    let entry = keyring::Entry::new(KEYRING_SERVICE, user)?;
     if key.is_empty() {
         match entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -196,6 +215,24 @@ pub fn set_api_key(key: &str) -> keyring::Result<()> {
     } else {
         entry.set_password(key)
     }
+}
+
+/// Reads the chat provider's API key from Windows Credential Manager.
+pub fn api_key() -> keyring::Result<Option<String>> {
+    read_key(CHAT_KEY)
+}
+
+pub fn set_api_key(key: &str) -> keyring::Result<()> {
+    write_key(CHAT_KEY, key)
+}
+
+/// A separate OpenRouter key for cloud voices.
+pub fn speech_key() -> keyring::Result<Option<String>> {
+    read_key(SPEECH_KEY)
+}
+
+pub fn set_speech_key(key: &str) -> keyring::Result<()> {
+    write_key(SPEECH_KEY, key)
 }
 
 #[cfg(test)]

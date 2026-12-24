@@ -2,11 +2,28 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type ProviderKind = "ollama" | "open_ai_compatible";
 
+export interface CloudVoice {
+  /** OpenRouter speech model; empty keeps speech on this computer. */
+  model: string;
+  voice: string;
+  mood: boolean;
+}
+
+export interface CloudModel {
+  id: string;
+  title: string;
+  /** US dollars per 1000 characters. */
+  price: number;
+  voices: [string, string][];
+  custom: boolean;
+}
+
 export interface VoiceSettings {
   stt_model: string;
   language: string;
   speak_replies: boolean;
   tts_voice: string;
+  cloud: CloudVoice;
   push_to_talk: string;
 }
 
@@ -204,6 +221,10 @@ export const voiceComponents = () => invoke<ComponentStatus[]>("voice_components
 export const voiceToggle = () => invoke<void>("voice_toggle");
 export const voiceListVoices = () => invoke<VoiceInfo[]>("voice_list_voices");
 export const voiceTest = (text: string, name: string) => invoke<void>("voice_test", { text, name });
+export const cloudVoices = () => invoke<CloudModel[]>("cloud_voices");
+export const cloudVoiceTest = (text: string, cloud: CloudVoice) => invoke<void>("cloud_voice_test", { text, cloud });
+export const speechKeySource = () => invoke<"own" | "chat" | null>("speech_key_source");
+export const setSpeechKey = (key: string) => invoke<void>("set_speech_key", { key });
 export const voiceStopSpeaking = () => invoke<void>("voice_stop_speaking");
 
 export function voiceDownload(id: string, onEvent: (e: DownloadEvent) => void) {

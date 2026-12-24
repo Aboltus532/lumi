@@ -100,10 +100,15 @@ fn parse(text: &str) -> Line {
     Line { text: out.trim().trim_matches(['"', '«', '»']).to_owned(), tags }
 }
 
+/// A mood as opposed to a gesture.
+pub fn is_mood(tag: &str) -> bool {
+    matches!(tag, "happy" | "sad" | "angry" | "surprised" | "relaxed" | "shy")
+}
+
 fn show(app: &AppHandle, line: &Line, speak: bool) {
     let _ = app.emit("companion", line);
     if speak {
-        app.state::<VoiceEngine>().tts.speak(line.text.clone());
+        app.state::<VoiceEngine>().tts.speak_as(line.text.clone(), line.tags.iter().copied().find(|t| is_mood(t)));
     }
 }
 

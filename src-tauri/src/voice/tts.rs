@@ -1,12 +1,21 @@
 //! Text-to-speech: Windows voices (SAPI 5) and neural voices, rendered to samples and played
-//! by [`Player`], plus sentence splitting so a streamed reply starts speaking early.
+//! by [`Player`]. Cloud voices are fetched ahead and fall back to a local one. Plus sentence splitting so a streamed reply starts speaking early.
 
-use super::{components, neural, player::Player};
+use super::{cloud, components, neural, player::Player};
+use crate::settings::{CloudVoice, Settings};
 use serde::Serialize;
 use std::{
     path::PathBuf,
     sync::{mpsc, Arc, Mutex},
+    time::{Duration, Instant},
 };
+
+type Audio = Result<(Vec<f32>, u32), String>;
+
+/// Sentences requested from the cloud at once: the next one is ready when the current one ends.
+const CLOUD_AT_ONCE: usize = 2;
+/// After a cloud failure the rest of the reply is spoken locally, for at most this long.
+const CLOUD_PAUSE: Duration = Duration::from_secs(60);
 
 /// Speakers of the Supertonic model, named by how they sound (measured pitch in Hz).
 const SUPERTONIC: [(i32, &str); 10] = [
@@ -33,17 +42,41 @@ pub struct VoiceInfo {
 }
 
 enum Command {
-    Speak { generation: u64, voice: String, text: String },
+    Speak { generation: u64, voice: String, text: String, cloud: Option<Pending> },
     ListVoices(mpsc::Sender<Result<Vec<VoiceInfo>, String>>),
+}
+
+/// Speech on its way from the cloud.
+struct Pending {
+    audio: mpsc::Receiver<Audio>,
+    task: tauri::async_runtime::JoinHandle<()>,
+    /// Use the local voice when the cloud fails; off while the user is trying a cloud voice.
+    fallback: bool,
+}
+
+#[derive(Clone, Default)]
+struct Chosen {
+    local: String,
+    cloud: CloudVoice,
+    shared_key: bool,
+}
+
+/// The generation in which the cloud failed, and when.
+type Failure = Arc<Mutex<Option<(u64, Instant)>>>;
+
+fn failed(failure: &Failure, generation: u64) -> bool {
+    failure.lock().unwrap().is_some_and(|(g, at)| g == generation && at.elapsed() < CLOUD_PAUSE)
 }
 
 /// Handle to the speech thread. Cheap to clone; all COM objects stay on that thread.
 #[derive(Clone)]
 pub struct Tts {
     tx: mpsc::Sender<Command>,
-    voice: Arc<Mutex<String>>,
+    chosen: Arc<Mutex<Chosen>>,
     player: Player,
     root: PathBuf,
+    cloud_slots: Arc<tokio::sync::Semaphore>,
+    failure: Failure,
 }
 
 impl Tts {
@@ -51,33 +84,77 @@ impl Tts {
     pub fn start(root: PathBuf, on_level: impl Fn(f32) + Send + 'static, on_error: impl Fn(String) + Send + 'static) -> Self {
         let (tx, rx) = mpsc::channel();
         let player = Player::start(on_level);
-        let (out, dir) = (player.clone(), root.clone());
+        let failure = Failure::default();
+        let (out, dir, failures) = (player.clone(), root.clone(), failure.clone());
         std::thread::Builder::new()
             .name("lumi-tts".into())
-            .spawn(move || run(rx, out, dir, on_error))
+            .spawn(move || run(rx, out, dir, failures, on_error))
             .expect("failed to start speech thread");
-        Self { tx, voice: Arc::default(), player, root }
+        Self { tx, chosen: Arc::default(), player, root, cloud_slots: Arc::new(tokio::sync::Semaphore::new(CLOUD_AT_ONCE)), failure }
     }
 
     pub fn speak(&self, text: impl Into<String>) {
-        let voice = self.voice.lock().unwrap().clone();
-        self.speak_with(&voice, text);
+        self.speak_as(text, None);
     }
 
-    pub fn speak_with(&self, voice: &str, text: impl Into<String>) {
+    /// Speaks with the chosen voice; `mood` is one of the character's mood tags.
+    pub fn speak_as(&self, text: impl Into<String>, mood: Option<&'static str>) {
         let text = text.into();
-        if !text.trim().is_empty() {
-            let _ = self.tx.send(Command::Speak { generation: self.player.generation(), voice: voice.into(), text });
+        if text.trim().is_empty() {
+            return;
         }
+        let Chosen { local, cloud, shared_key } = self.chosen.lock().unwrap().clone();
+        let generation = self.player.generation();
+        let pending = (!cloud.model.is_empty() && !failed(&self.failure, generation))
+            .then(|| self.fetch(generation, cloud, shared_key, text.clone(), mood, true));
+        let _ = self.tx.send(Command::Speak { generation, voice: local, text, cloud: pending });
+    }
+
+    /// Tries a local voice.
+    pub fn try_local(&self, voice: &str, text: String) {
+        let _ = self.tx.send(Command::Speak { generation: self.player.generation(), voice: voice.into(), text, cloud: None });
+    }
+
+    /// Tries a cloud voice; a failure is reported instead of being covered by a local voice.
+    pub fn try_cloud(&self, cloud: CloudVoice, shared_key: bool, text: String) {
+        let generation = self.player.generation();
+        let pending = self.fetch(generation, cloud, shared_key, text.clone(), Some("happy"), false);
+        let _ = self.tx.send(Command::Speak { generation, voice: String::new(), text, cloud: Some(pending) });
+    }
+
+    fn fetch(&self, generation: u64, voice: CloudVoice, shared_key: bool, text: String, mood: Option<&'static str>, fallback: bool) -> Pending {
+        let (tx, audio) = mpsc::channel();
+        let (slots, player, failure) = (self.cloud_slots.clone(), self.player.clone(), self.failure.clone());
+        let task = tauri::async_runtime::spawn(async move {
+            let _slot = slots.acquire().await;
+            // Speech stopped while waiting must not cost anything.
+            if player.generation() != generation || (fallback && failed(&failure, generation)) {
+                return;
+            }
+            let audio = cloud::synthesize(&voice, cloud::key(shared_key), &text, mood).await;
+            if audio.is_err() && fallback {
+                // Noted before the slot is free, so the waiting sentences are not sent; only the first failure is reported.
+                let mut failure = failure.lock().unwrap();
+                if failure.is_some_and(|(g, at)| g == generation && at.elapsed() < CLOUD_PAUSE) {
+                    return;
+                }
+                *failure = Some((generation, Instant::now()));
+                let _ = tx.send(audio);
+            } else {
+                let _ = tx.send(audio);
+            }
+        });
+        Pending { audio, task, fallback }
     }
 
     pub fn stop(&self) {
         self.player.stop();
     }
 
-    /// Selects a voice by its exact name; an empty name keeps the system default.
-    pub fn set_voice(&self, name: &str) {
-        *self.voice.lock().unwrap() = name.to_owned();
+    pub fn configure(&self, cfg: &Settings) {
+        *self.chosen.lock().unwrap() =
+            Chosen { local: cfg.voice.tts_voice.clone(), cloud: cfg.voice.cloud.clone(), shared_key: cloud::shares_chat_key(cfg) };
+        *self.failure.lock().unwrap() = None;
     }
 
     /// Installed neural voices first, then the ones built into Windows.
@@ -99,7 +176,7 @@ impl Tts {
     }
 }
 
-fn run(rx: mpsc::Receiver<Command>, player: Player, root: PathBuf, on_error: impl Fn(String)) {
+fn run(rx: mpsc::Receiver<Command>, player: Player, root: PathBuf, failure: Failure, on_error: impl Fn(String)) {
     backend::init();
     let mut worker: Option<neural::Worker> = None;
     for cmd in rx {
@@ -107,9 +184,32 @@ fn run(rx: mpsc::Receiver<Command>, player: Player, root: PathBuf, on_error: imp
             Command::ListVoices(reply) => {
                 let _ = reply.send(backend::voices());
             }
-            Command::Speak { generation, voice, text } => {
+            Command::Speak { generation, voice, text, cloud } => {
                 if generation != player.generation() {
+                    if let Some(pending) = cloud {
+                        pending.task.abort();
+                    }
                     continue; // stopped before its turn came
+                }
+                if let Some(pending) = cloud {
+                    let answer = wait(&pending, || player.generation() == generation && !(pending.fallback && failed(&failure, generation)));
+                    pending.task.abort();
+                    match answer {
+                        Some(Ok((samples, rate))) => {
+                            player.push(generation, samples, rate);
+                            continue;
+                        }
+                        Some(Err(e)) => {
+                            on_error(e);
+                            if !pending.fallback {
+                                continue;
+                            }
+                        }
+                        None => {}
+                    }
+                }
+                if generation != player.generation() {
+                    continue; // stopped while waiting for the cloud
                 }
                 let audio = match voice.strip_prefix(NEURAL) {
                     Some(id) => speak_neural(&mut worker, &root, id, &text),
@@ -122,6 +222,19 @@ fn run(rx: mpsc::Receiver<Command>, player: Player, root: PathBuf, on_error: imp
             }
         }
     }
+}
+
+/// Waits for the cloud while `wanted`; `None` means the answer is no longer needed or never comes.
+fn wait(pending: &Pending, wanted: impl Fn() -> bool) -> Option<Audio> {
+    while wanted() {
+        match pending.audio.recv_timeout(Duration::from_millis(50)) {
+            Ok(audio) => return Some(audio),
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+            Err(mpsc::RecvTimeoutError::Disconnected) => return None,
+        }
+    }
+    // The answer may be the very failure that made waiting pointless.
+    pending.audio.try_recv().ok()
 }
 
 fn speak_neural(worker: &mut Option<neural::Worker>, root: &std::path::Path, voice: &str, text: &str) -> Result<(Vec<f32>, u32), String> {

@@ -96,7 +96,7 @@ async fn save_settings(
     settings: Settings,
 ) -> Result<(), String> {
     state.settings.save(settings.clone()).map_err(|e| format!("Не удалось сохранить настройки: {e}"))?;
-    voice.tts.set_voice(&settings.voice.tts_voice);
+    voice.tts.configure(&settings);
     apply_mcp(&app, &settings);
     apply_avatar(&app, &settings)?;
     apply_push_to_talk(&app, &settings.voice)
@@ -131,19 +131,23 @@ fn chat(app: AppHandle, state: State<'_, AppState>, voice: State<'_, VoiceEngine
     let handle = tauri::async_runtime::spawn(async move {
         let _ = app.emit("chat-busy", true);
         let mut splitter = SentenceSplitter::default();
+        let mut mood = None;
         let result = agent
             .reply(&cfg, key.as_deref(), &messages, |event| {
                 if let (Some(tts), StreamEvent::Delta { text }) = (&tts, &event) {
-                    splitter.push(text).into_iter().for_each(|s| tts.speak(s));
+                    splitter.push(text).into_iter().for_each(|s| tts.speak_as(s, mood));
                 }
                 if let StreamEvent::Mood { tag } = &event {
+                    if companion::is_mood(tag) {
+                        mood = Some(*tag);
+                    }
                     let _ = app.emit("mood", tag);
                 }
                 let _ = on_event.send(event);
             })
             .await;
         if let (Some(tts), Ok(()), Some(rest)) = (&tts, &result, splitter.finish()) {
-            tts.speak(rest);
+            tts.speak_as(rest, mood);
         }
         let _ = app.emit("chat-busy", false);
         let _ = on_event.send(match result {
@@ -223,7 +227,32 @@ fn voice_list_voices(voice: State<'_, VoiceEngine>) -> Result<Vec<voice::tts::Vo
 #[tauri::command]
 fn voice_test(voice: State<'_, VoiceEngine>, text: String, name: String) {
     voice.tts.stop();
-    voice.tts.speak_with(&name, text);
+    voice.tts.try_local(&name, text);
+}
+
+#[tauri::command]
+fn cloud_voices() -> &'static [voice::cloud::Model] {
+    voice::cloud::MODELS
+}
+
+#[tauri::command]
+fn cloud_voice_test(state: State<'_, AppState>, voice: State<'_, VoiceEngine>, text: String, cloud: settings::CloudVoice) {
+    voice.tts.stop();
+    voice.tts.try_cloud(cloud, voice::cloud::shares_chat_key(&state.settings.get()), text);
+}
+
+/// Which key cloud voices would use: "own", "chat" or none. The key itself never leaves the backend.
+#[tauri::command]
+fn speech_key_source(state: State<'_, AppState>) -> Option<&'static str> {
+    if settings::speech_key().ok().flatten().is_some() {
+        return Some("own");
+    }
+    voice::cloud::key(voice::cloud::shares_chat_key(&state.settings.get())).map(|_| "chat")
+}
+
+#[tauri::command]
+fn set_speech_key(key: String) -> Result<(), String> {
+    settings::set_speech_key(key.trim()).map_err(|e| format!("Не удалось сохранить ключ: {e}"))
 }
 
 #[tauri::command]
@@ -495,7 +524,7 @@ pub fn run() {
             let settings = SettingsStore::load(app.path().app_config_dir()?);
             let voice = VoiceEngine::new(app.handle(), app.path().app_local_data_dir()?.join("components"));
             let cfg = settings.get();
-            voice.tts.set_voice(&cfg.voice.tts_voice);
+            voice.tts.configure(&cfg);
             app.manage(AppState { settings, generation: Mutex::new(None) });
             app.manage(voice);
 
@@ -539,6 +568,10 @@ pub fn run() {
             voice_toggle,
             voice_list_voices,
             voice_test,
+            cloud_voices,
+            cloud_voice_test,
+            speech_key_source,
+            set_speech_key,
             voice_stop_speaking,
             tool_decide,
             tool_journal,

@@ -1,5 +1,6 @@
-//! Voice: microphone → whisper.cpp → chat, and replies → Windows speech.
+//! Voice: microphone → whisper.cpp → chat, and replies → local or cloud speech.
 
+pub mod cloud;
 pub mod components;
 pub mod neural;
 mod player;

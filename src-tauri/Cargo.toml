@@ -1,6 +1,6 @@
 [package]
 name = "lumi"
-version = "0.5.2"
+version = "0.5.3"
 description = "Lumi: a free, local-first desktop assistant"
 edition = "2021"
 license = "MIT"
@@ -29,6 +29,8 @@ tauri-plugin-updater = "2"
 # Voice: microphone capture, WAV for whisper.cpp, verified downloads.
 cpal = "0.15"
 hound = "3.5"
+# Cloud voices answer with MP3 or WAV.
+symphonia = { version = "0.5", default-features = false, features = ["mp3", "wav", "pcm"] }
 sha2 = "0.10"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 tonic = "0.12"

@@ -11,7 +11,7 @@ let settings: Settings = {
   model: "qwen3:8b",
   system_prompt: "Ты — Lumi, дружелюбный голосовой ассистент.",
   temperature: 0.7,
-  voice: { stt_model: "stt-base", language: "ru", speak_replies: true, tts_voice: "neural:tts-denis", push_to_talk: "F9" },
+  voice: { stt_model: "stt-base", language: "ru", speak_replies: true, tts_voice: "neural:tts-denis", cloud: { model: "elevenlabs/eleven-v4-turbo", voice: "sarah", mood: true }, push_to_talk: "F9" },
   avatar: { enabled: false, character: "avatar-cardigan", click_through: false },
   reactions: { games: "phrases", every_minutes: 45, speak: true, added: [], ignored: ["player.exe"] },
   persona: { enabled: true, texts: {} },
@@ -133,6 +133,13 @@ export function install() {
           return [{ name: "files", status: "error", error: "Не удалось запустить «npx»", tools: [] }];
         case "voice_components":
           return parts;
+        case "cloud_voices":
+          return [
+            { id: "elevenlabs/eleven-v4-turbo", title: "ElevenLabs v4 Turbo", price: 0.04, voices: [["sarah", "Sarah, женский"], ["adam", "Adam, мужской"]], custom: true },
+            { id: "fish-audio/s3-pro:free", title: "Fish Audio S3 Pro, бесплатный", price: 0, voices: [], custom: true },
+          ];
+        case "speech_key_source":
+          return null;
         case "voice_list_voices":
           return [
             { name: "neural:tts-denis", title: "Денис (нейронный голос)", language: "419" },
