@@ -1,0 +1,22 @@
+[plugin]
+id = "hello-lumi"
+name = "Hello Lumi"
+version = "0.1.0"
+description = "A minimal plugin: one tool, one page, one setting."
+author = "Lumi"
+license = "MIT"
+
+[entry]
+command = "python"
+args = ["-m", "src.plugin"]
+runtimes = ["python"]
+
+[capabilities]
+tools = true
+ui_contributions = true
+
+[permissions]
+speak = { reason = "Says the greeting aloud" }
+
+[config]
+schema = '{"type":"object","properties":{"greeting":{"type":"string","title":"Greeting","default":"Hello"}}}'
