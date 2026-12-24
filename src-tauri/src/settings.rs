@@ -213,9 +213,10 @@ impl SettingsStore {
     }
 }
 
-/// A test build keeps its keys apart from the user's.
+/// Lumi Lite is a separate program with its own keys; so is a test build.
 const KEYRING_SERVICE: &str = match option_env!("LUMI_TEST_KEYRING") {
     Some(name) => name,
+    None if cfg!(feature = "lite") => "app.lumi.lite",
     None => "app.lumi.assistant",
 };
 const CHAT_KEY: &str = "api_key";

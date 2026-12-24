@@ -1,6 +1,7 @@
 import { MonitorUp, UserRound, Undo2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { avatarList, avatarSet, AvatarSettings, EVENT_CHAT_BUSY, EVENT_SPEECH_LEVEL, EVENT_VOICE_STATE, getSettings, VoiceStateEvent } from "../lib/api";
+import { LITE } from "../lib/edition";
 import type { Stage } from "../lib/stage";
 import { useEvent } from "../lib/useEvent";
 import Bubble from "./Bubble";
@@ -8,8 +9,8 @@ import Chat from "./Chat";
 import Eye from "./Eye";
 import Lamp from "./Lamp";
 
-const poke: typeof import("./CharacterCanvas").poke = (...args) => void import("./CharacterCanvas").then((m) => m.poke(...args));
-const CharacterCanvas = lazy(() => import("./CharacterCanvas"));
+const poke: typeof import("./CharacterCanvas").poke = (...args) => void (LITE || import("./CharacterCanvas").then((m) => m.poke(...args)));
+const CharacterCanvas = LITE ? () => null : lazy(() => import("./CharacterCanvas"));
 
 function useMood() {
   const [phase, setPhase] = useState("idle");
@@ -30,8 +31,19 @@ function useMood() {
   return busy ? "Думаю" : "Я рядом";
 }
 
+/** Lumi Lite: the conversation takes the whole place, remarks appear above it. */
+function Conversation() {
+  return (
+    <div className="home lite">
+      <Bubble />
+      <Eye />
+      <Chat />
+    </div>
+  );
+}
+
 /** The first screen: the character on her stage and the conversation beside her. */
-export default function Home({ visible, onCharacters }: { visible: boolean; onCharacters: () => void }) {
+function WithCharacter({ visible, onCharacters }: { visible: boolean; onCharacters: () => void }) {
   const [avatar, setAvatar] = useState<AvatarSettings | null>(null);
   const [name, setName] = useState("Lumi");
   const stage = useRef<Stage | null>(null);
@@ -111,3 +123,5 @@ export default function Home({ visible, onCharacters }: { visible: boolean; onCh
     </div>
   );
 }
+
+export default LITE ? Conversation : WithCharacter;

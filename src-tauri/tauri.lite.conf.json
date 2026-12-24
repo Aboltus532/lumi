@@ -1,0 +1,27 @@
+{
+  "productName": "Lumi Lite",
+  "mainBinaryName": "lumi-lite",
+  "identifier": "app.lumi.lite",
+  "build": {
+    "beforeBuildCommand": "npm run build -- --mode lite",
+    "features": ["lite"]
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Lumi Lite",
+        "width": 1080,
+        "height": 760,
+        "minWidth": 560,
+        "minHeight": 480,
+        "backgroundColor": "#0e141b"
+      }
+    ]
+  },
+  "plugins": {
+    "updater": {
+      "endpoints": ["https://github.com/Aboltus532/lumi/releases/latest/download/latest-lite.json"]
+    }
+  }
+}

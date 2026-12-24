@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { errorText, GamesStatus, isCloud, Settings, useVision, visionLook } from "../lib/api";
+import { LITE } from "../lib/edition";
 
 const EVERY: [number, string][] = [
   [10, "Каждые 10 секунд"],
@@ -98,7 +99,7 @@ export default function VisionSection({ settings, status, dirty, onChange }: Pro
             <button className="fit" disabled={dirty || !live || live.phase === "off" || live.phase === "looking"} onClick={() => (setError(null), visionLook().catch((e) => setError(errorText(e))))}>
               {live?.phase === "looking" ? "Смотрит…" : "Посмотри сейчас"}
             </button>
-            <small>{dirty ? "Сначала сохраните изменения." : "Работает, когда запущена отмеченная игра. То же делает глазок рядом с персонажем, а ещё можно спросить в чате или голосом: «Что мне тут делать?»"}</small>
+            <small>{dirty ? "Сначала сохраните изменения." : `Работает, когда запущена отмеченная игра. То же делает глазок ${LITE ? "над чатом" : "рядом с персонажем"}, а ещё можно спросить в чате или голосом: «Что мне тут делать?»`}</small>
           </div>
           {(error ?? live?.error) && (
             <div className="banner error" role="alert">

@@ -1,5 +1,6 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { LITE } from "../lib/edition";
 import VisionSection from "./VisionSection";
 import { companionPreview, errorText, GamesStatus, gamesStatus, isCloud, ReactionMode, Settings } from "../lib/api";
 
@@ -66,7 +67,7 @@ export default function ReactionsSection({ settings, dirty, onChange }: { settin
           <input type="checkbox" checked={r.speak} onChange={(e) => patch({ speak: e.target.checked })} />
           <span>
             Говорить вслух
-            <small>Иначе реплика появится только в облачке над персонажем.</small>
+            <small>Иначе реплика появится только {LITE ? "в облачке над чатом" : "в облачке над персонажем"}.</small>
           </span>
         </label>
       )}
@@ -87,7 +88,7 @@ export default function ReactionsSection({ settings, dirty, onChange }: { settin
             <button className="fit" onClick={preview} disabled={busy || dirty}>
               {busy ? "Придумывает…" : "Показать реакцию"}
             </button>
-            <small>{dirty ? "Сначала сохраните изменения." : "Персонаж отреагирует так, будто вы только что запустили игру."}</small>
+            <small>{dirty ? "Сначала сохраните изменения." : "Lumi отреагирует так, будто вы только что запустили игру."}</small>
           </div>
         </>
       )}

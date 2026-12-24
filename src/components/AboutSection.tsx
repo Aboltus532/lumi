@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { getVersion } from "@tauri-apps/api/app";
 import { useEffect, useState } from "react";
 import { openLink } from "../lib/api";
+import { LITE, NAME } from "../lib/edition";
 import { checkUpdates, installUpdate, useUpdates } from "../lib/updates";
 
 export default function AboutSection({ auto, onAuto }: { auto: boolean; onAuto: (on: boolean) => void }) {
@@ -12,7 +13,7 @@ export default function AboutSection({ auto, onAuto }: { auto: boolean; onAuto: 
   return (
     <>
       <div className="field">
-        <span className="label">Lumi {version}</span>
+        <span className="label">{NAME} {version}</span>
         {info && (phase === "available" || phase === "installing") ? (
           <div className="update">
             <strong>Вышла версия {info.version}</strong>
@@ -20,7 +21,7 @@ export default function AboutSection({ auto, onAuto }: { auto: boolean; onAuto: 
             <button className="primary fit" onClick={installUpdate} disabled={phase === "installing"}>
               {phase === "installing" ? (percent < 100 ? `Скачиваю, ${percent}%` : "Устанавливаю…") : "Обновить"}
             </button>
-            <small>Lumi закроется, обновится и откроется снова. Настройки, голоса и персонажи останутся.</small>
+            <small>Lumi закроется, обновится и откроется снова. {LITE ? "Настройки и голоса останутся." : "Настройки, голоса и персонажи останутся."}</small>
           </div>
         ) : (
           <>

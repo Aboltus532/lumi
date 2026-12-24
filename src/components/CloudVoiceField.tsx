@@ -98,7 +98,7 @@ export default function CloudVoiceField({ cloud, onChange, onError }: Props) {
             <input type="checkbox" checked={cloud.mood} onChange={(e) => onChange({ ...cloud, mood: e.target.checked })} />
             <span>
               Передавать голосу настроение
-              <small>Радость, грусть или удивление персонажа будут слышны. MAI-Voice этого не умеет. Выключите, если голос читает метки вслух.</small>
+              <small>Радость, грусть или удивление будут слышны. MAI-Voice этого не умеет. Выключите, если голос читает метки вслух.</small>
             </span>
           </label>
           <div className="row">

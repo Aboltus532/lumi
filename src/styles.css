@@ -588,6 +588,30 @@ small.lit,
   grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.15fr);
 }
 
+/* Lumi Lite has no character */
+.home.lite {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.home.lite .chat {
+  margin-left: 14px;
+}
+
+.home.lite .eye {
+  top: 28px;
+  right: 28px;
+  bottom: auto;
+}
+
+.home.lite:has(.eye) .new-chat {
+  margin-right: 60px;
+}
+
+.home.lite .bubble-place {
+  inset: 26px 80px auto;
+}
+
 .stage {
   position: relative;
   min-width: 0;

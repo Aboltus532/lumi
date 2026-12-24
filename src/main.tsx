@@ -1,12 +1,13 @@
 import React, { lazy, Suspense } from "react";
 import ReactDOM from "react-dom/client";
 import "@fontsource-variable/onest";
+import { LITE } from "./lib/edition";
 import { applyLook } from "./lib/look";
 import "./styles.css";
 
 // The avatar window loads 3D code; the main window never does, and the other way round.
-const isAvatar = location.hash === "#avatar";
-const Root = isAvatar ? lazy(() => import("./components/Avatar")) : lazy(() => import("./App"));
+const isAvatar = !LITE && location.hash === "#avatar";
+const Root = !LITE && isAvatar ? lazy(() => import("./components/Avatar")) : lazy(() => import("./App"));
 document.documentElement.classList.toggle("avatar-window", isAvatar);
 
 applyLook();

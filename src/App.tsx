@@ -1,6 +1,5 @@
 import { ArrowUpCircle, Blocks, Gamepad2, LucideIcon, MessageCircle, Puzzle, SlidersHorizontal, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
-import Characters from "./components/Characters";
+import { lazy, Suspense, useEffect, useState } from "react";
 import Games from "./components/Games";
 import Home from "./components/Home";
 import Lamp from "./components/Lamp";
@@ -9,16 +8,20 @@ import SettingsPanel from "./components/SettingsPanel";
 import Sky from "./components/Sky";
 import Workshop from "./components/Workshop";
 import { Catalog, errorText, getSettings, pluginsBrowse } from "./lib/api";
+import { LITE } from "./lib/edition";
 import { checkUpdates, useUpdates } from "./lib/updates";
 import { useEvent } from "./lib/useEvent";
 
-const VIEWS: [string, string, LucideIcon][] = [
+const Characters = LITE ? () => null : lazy(() => import("./components/Characters"));
+
+const ALL_VIEWS: [string, string, LucideIcon][] = [
   ["chat", "Чат", MessageCircle],
   ["characters", "Персонажи", UserRound],
   ["games", "Игры", Gamepad2],
   ["workshop", "Мастерская", Blocks],
   ["settings", "Настройки", SlidersHorizontal],
 ];
+const VIEWS = ALL_VIEWS.filter(([id]) => !LITE || id !== "characters");
 
 export default function App() {
   const [view, setView] = useState("chat");
@@ -78,7 +81,11 @@ export default function App() {
       </main>
       {shown !== "chat" && (
         <main className="view" key={shown}>
-          {shown === "characters" && <Characters />}
+          {shown === "characters" && (
+            <Suspense>
+              <Characters />
+            </Suspense>
+          )}
           {shown === "games" && <Games />}
           {shown === "workshop" && <Workshop catalog={catalog} error={catalogError} onRefresh={refresh} onOpenPage={setView} />}
           {(shown === "settings" || shown === "about") && <SettingsPanel first={shown === "about" ? "about" : "model"} />}

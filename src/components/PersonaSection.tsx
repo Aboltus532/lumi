@@ -1,6 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { useEffect, useState } from "react";
 import { avatarList, errorText, isCloud, personaKeep, Settings } from "../lib/api";
+import { LITE } from "../lib/edition";
 import { createPersona } from "../lib/persona";
 
 const EXAMPLES: [string, string][] = [
@@ -69,43 +70,7 @@ export default function PersonaSection({ settings, onChange, onSave, onCreated }
         </div>
         <small>Пример заменит текст в поле. Пока вы не сохранили, его можно вернуть кнопкой «Отменить».</small>
       </div>
-
-      <h2>
-        Характер по внешности <span className="badge">эксперимент</span>
-      </h2>
-      <label className="check">
-        <input type="checkbox" checked={persona.enabled} disabled={busy} onChange={(e) => onChange({ persona: { ...persona, enabled: e.target.checked } })} />
-        <span>
-          У каждого персонажа свой характер
-          <small>Lumi покажет модели портрет персонажа, и та придумает подходящий характер. Он дополняет промпт выше, но при споре главнее промпт.</small>
-        </span>
-      </label>
-      {persona.enabled && (
-        <>
-          {isCloud(settings.base_url) && <p className="lit">Модель облачная: портрет персонажа уйдёт её провайдеру.</p>}
-          {id ? (
-            <>
-              <div className="field">
-                <label htmlFor="hint">Пожелания, если есть</label>
-                <input id="hint" value={hint} maxLength={500} disabled={busy} placeholder="Например: пусть будет застенчивой и любит космос" onChange={(e) => setHint(e.target.value)} />
-              </div>
-              <div className="field">
-                <button className="fit" onClick={create} disabled={busy}>
-                  <Sparkles size={16} /> {busy ? "Смотрит и придумывает…" : persona.texts[id] ? "Придумать заново" : "Придумать по внешности"}
-                </button>
-                {note && <small role="status">{note}</small>}
-              </div>
-              <div className="field">
-                <label htmlFor="persona">Характер персонажа{name && ` «${name}»`}</label>
-                <textarea id="persona" rows={8} value={persona.texts[id] ?? ""} disabled={busy} placeholder="Нажмите кнопку выше или напишите сами." onChange={(e) => onChange({ persona: { ...persona, texts: { ...persona.texts, [id]: e.target.value } } })} />
-                <small>Новым персонажам характер придумается сам, когда вы их выберете.</small>
-              </div>
-            </>
-          ) : (
-            <p>Сначала выберите персонажа в разделе «Персонажи».</p>
-          )}
-        </>
-      )}
+      {!LITE && byLooks()}
       {error && (
         <div className="banner error" role="alert">
           {error}
@@ -113,4 +78,47 @@ export default function PersonaSection({ settings, onChange, onSave, onCreated }
       )}
     </>
   );
+
+  function byLooks() {
+    return (
+      <>
+        <h2>
+          Характер по внешности <span className="badge">эксперимент</span>
+        </h2>
+        <label className="check">
+          <input type="checkbox" checked={persona.enabled} disabled={busy} onChange={(e) => onChange({ persona: { ...persona, enabled: e.target.checked } })} />
+          <span>
+            У каждого персонажа свой характер
+            <small>Lumi покажет модели портрет персонажа, и та придумает подходящий характер. Он дополняет промпт выше, но при споре главнее промпт.</small>
+          </span>
+        </label>
+        {persona.enabled && (
+          <>
+            {isCloud(settings.base_url) && <p className="lit">Модель облачная: портрет персонажа уйдёт её провайдеру.</p>}
+            {id ? (
+              <>
+                <div className="field">
+                  <label htmlFor="hint">Пожелания, если есть</label>
+                  <input id="hint" value={hint} maxLength={500} disabled={busy} placeholder="Например: пусть будет застенчивой и любит космос" onChange={(e) => setHint(e.target.value)} />
+                </div>
+                <div className="field">
+                  <button className="fit" onClick={create} disabled={busy}>
+                    <Sparkles size={16} /> {busy ? "Смотрит и придумывает…" : persona.texts[id] ? "Придумать заново" : "Придумать по внешности"}
+                  </button>
+                  {note && <small role="status">{note}</small>}
+                </div>
+                <div className="field">
+                  <label htmlFor="persona">Характер персонажа{name && ` «${name}»`}</label>
+                  <textarea id="persona" rows={8} value={persona.texts[id] ?? ""} disabled={busy} placeholder="Нажмите кнопку выше или напишите сами." onChange={(e) => onChange({ persona: { ...persona, texts: { ...persona.texts, [id]: e.target.value } } })} />
+                  <small>Новым персонажам характер придумается сам, когда вы их выберете.</small>
+                </div>
+              </>
+            ) : (
+              <p>Сначала выберите персонажа в разделе «Персонажи».</p>
+            )}
+          </>
+        )}
+      </>
+    );
+  }
 }
