@@ -10,6 +10,7 @@ mod plugins;
 mod proc;
 mod settings;
 mod steam;
+mod updates;
 mod voice;
 
 use agent::{Agent, Decision, StreamEvent};
@@ -483,6 +484,8 @@ pub fn run() {
     }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Found::default())
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(|app, _shortcut, event| on_push_to_talk(app, event.state()))
@@ -562,7 +565,9 @@ pub fn run() {
             companion_preview,
             avatar_set,
             avatar_add,
-            avatar_remove
+            avatar_remove,
+            updates::update_check,
+            updates::update_install
         ])
         .on_window_event(|window, event| {
             // The avatar has no taskbar button, so it must not outlive the main window.

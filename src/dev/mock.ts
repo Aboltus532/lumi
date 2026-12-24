@@ -15,6 +15,7 @@ let settings: Settings = {
   avatar: { enabled: false, character: "avatar-cardigan", click_through: false },
   reactions: { games: "phrases", every_minutes: 45, speak: true, added: [], ignored: ["player.exe"] },
   persona: { enabled: true, texts: {} },
+  check_updates: true,
   tools_enabled: true,
   mcp_servers: { files: { command: "npx", args: ["-y", "demo-server"], env: {}, disabled: false } },
 };
@@ -154,6 +155,10 @@ export function install() {
           return new ArrayBuffer(0);
         case "avatar_list":
           return [...["cardigan", "violet", "jacket", "vita", "vivi", "victoria", "shino", "shibu", "fumiriya", "seed-san"].map((id, i) => ({ id: `avatar-${id}`, title: id, license: "pixiv, CC0", size: 15e6, installed: i === 0, custom: false })), { id: "file:my.vrm", title: "my", license: "", size: 9e6, installed: true, custom: true }];
+        case "update_check":
+          return { version: "0.6.0", notes: "- Новые персонажи\n- Быстрее отвечает" };
+        case "plugin:app|version":
+          return "0.5.2";
         case "persona_create":
           await wait(400);
           console.log("portrait", (args.picture as string).length);

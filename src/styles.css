@@ -1503,6 +1503,25 @@ legend {
   align-self: flex-start;
 }
 
+.update {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid color-mix(in srgb, var(--lamp) 45%, transparent);
+  border-radius: 14px;
+}
+
+.update p {
+  margin: 0;
+  white-space: pre-line;
+}
+
+.update-ready {
+  margin-top: auto;
+  color: var(--lamp);
+}
+
 .examples {
   display: flex;
   flex-wrap: wrap;

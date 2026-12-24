@@ -22,6 +22,8 @@ pub struct Settings {
     pub avatar: AvatarSettings,
     pub reactions: ReactionSettings,
     pub persona: PersonaSettings,
+    /// Ask GitHub for a newer version when Lumi starts.
+    pub check_updates: bool,
     /// Lets the model call tools; every tool with side effects still asks first.
     pub tools_enabled: bool,
     pub mcp_servers: BTreeMap<String, crate::mcp::ServerConfig>,
@@ -41,6 +43,7 @@ impl Default for Settings {
             avatar: AvatarSettings::default(),
             reactions: ReactionSettings::default(),
             persona: PersonaSettings::default(),
+            check_updates: true,
             tools_enabled: true,
             mcp_servers: BTreeMap::new(),
         }

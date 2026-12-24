@@ -60,6 +60,7 @@ export interface Settings {
   avatar: AvatarSettings;
   reactions: ReactionSettings;
   persona: PersonaSettings;
+  check_updates: boolean;
   tools_enabled: boolean;
   mcp_servers: Record<string, McpServerConfig>;
 }
@@ -260,6 +261,17 @@ export const personaKeep = (character: string, text: string, replace: boolean) =
 export const gamesStatus = () => invoke<GamesStatus>("games_status");
 export const companionPoke = (part: string) => invoke<void>("companion_poke", { part });
 export const companionPreview = () => invoke<void>("companion_preview");
+export interface UpdateInfo {
+  version: string;
+  notes: string;
+}
+export const updateCheck = () => invoke<UpdateInfo | null>("update_check");
+/** On success the installer closes Lumi, so the promise never resolves. */
+export function updateInstall(onProgress: (p: { done: number; total: number | null }) => void) {
+  const channel = new Channel<{ done: number; total: number | null }>();
+  channel.onmessage = onProgress;
+  return invoke<void>("update_install", { onProgress: channel });
+}
 export const openLink = (url: string) => invoke<void>("open_link", { url });
 
 export const EVENT_COMPANION = "companion";

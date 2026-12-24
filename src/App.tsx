@@ -1,4 +1,4 @@
-import { Blocks, Gamepad2, LucideIcon, MessageCircle, Puzzle, SlidersHorizontal, UserRound } from "lucide-react";
+import { ArrowUpCircle, Blocks, Gamepad2, LucideIcon, MessageCircle, Puzzle, SlidersHorizontal, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import Characters from "./components/Characters";
 import Games from "./components/Games";
@@ -8,7 +8,8 @@ import PluginFrame from "./components/PluginFrame";
 import SettingsPanel from "./components/SettingsPanel";
 import Sky from "./components/Sky";
 import Workshop from "./components/Workshop";
-import { Catalog, errorText, pluginsBrowse } from "./lib/api";
+import { Catalog, errorText, getSettings, pluginsBrowse } from "./lib/api";
+import { checkUpdates, useUpdates } from "./lib/updates";
 import { useEvent } from "./lib/useEvent";
 
 const VIEWS: [string, string, LucideIcon][] = [
@@ -29,6 +30,12 @@ export default function App() {
       .then((c) => (setCatalog(c), setCatalogError(null)))
       .catch((e) => setCatalogError(errorText(e)));
   useEffect(() => void refresh(), []);
+  const updates = useUpdates();
+  useEffect(() => {
+    getSettings()
+      .then((s) => (s.check_updates ? checkUpdates(true) : undefined))
+      .catch(() => {});
+  }, []);
   useEvent("plugins-changed", () => refresh());
 
   const pages = (catalog?.plugins ?? []).flatMap((plugin) =>
@@ -39,7 +46,7 @@ export default function App() {
   const shown = view.startsWith("page:") && !open ? "workshop" : view;
 
   const item = (id: string, label: string, icon: React.ReactNode) => (
-    <button key={id} className={shown === id ? "nav-item active" : "nav-item"} aria-current={shown === id ? "page" : undefined} title={label} onClick={() => setView(id)}>
+    <button key={id} className={shown === id || (id === "settings" && shown === "about") ? "nav-item active" : "nav-item"} aria-current={shown === id ? "page" : undefined} title={label} onClick={() => setView(id)}>
       {icon}
       <span>{label}</span>
     </button>
@@ -58,6 +65,12 @@ export default function App() {
             {pages.map((p) => item(p.key, p.page.label || p.plugin.name, p.plugin.icon ? <img src={p.plugin.icon} alt="" /> : <Puzzle size={21} />))}
           </nav>
         )}
+        {updates.info && (
+          <button className="nav-item update-ready" title={`Вышла версия ${updates.info.version}`} onClick={() => setView("about")}>
+            <ArrowUpCircle size={21} />
+            <span>Обновить</span>
+          </button>
+        )}
       </aside>
       {/* Home stays mounted so a reply keeps streaming while another section is open. */}
       <main className={shown === "chat" ? "view" : "view hidden"}>
@@ -68,7 +81,7 @@ export default function App() {
           {shown === "characters" && <Characters />}
           {shown === "games" && <Games />}
           {shown === "workshop" && <Workshop catalog={catalog} error={catalogError} onRefresh={refresh} onOpenPage={setView} />}
-          {shown === "settings" && <SettingsPanel />}
+          {(shown === "settings" || shown === "about") && <SettingsPanel first={shown === "about" ? "about" : "model"} />}
           {open && <PluginFrame plugin={open.plugin.id} page={open.page} fill />}
         </main>
       )}

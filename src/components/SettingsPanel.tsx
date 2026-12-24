@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { errorText, getSettings, hasApiKey, listModels, ProviderKind, saveSettings, setApiKey, Settings } from "../lib/api";
 import { applyLook, currentLook, LOOKS } from "../lib/look";
+import AboutSection from "./AboutSection";
 import PersonaSection from "./PersonaSection";
 import ReactionsSection from "./ReactionsSection";
 import ToolsSection from "./ToolsSection";
@@ -19,11 +20,12 @@ const TABS = [
   ["reactions", "Реакции"],
   ["tools", "Инструменты"],
   ["look", "Вид"],
+  ["about", "О Lumi"],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
-export default function SettingsPanel() {
-  const [tab, setTab] = useState<Tab>("model");
+export default function SettingsPanel({ first = "model" }: { first?: Tab }) {
+  const [tab, setTab] = useState<Tab>(first);
   const [stored, setStored] = useState<Settings | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [look, setLook] = useState(currentLook);
@@ -169,6 +171,7 @@ export default function SettingsPanel() {
         {tab === "persona" && <PersonaSection settings={settings} onChange={update} onSave={save} onCreated={addPersona} />}
         {tab === "voice" && <VoiceSection voice={settings.voice} onChange={(patch) => update({ voice: { ...settings.voice, ...patch } })} />}
         {tab === "reactions" && <ReactionsSection settings={settings} dirty={dirty} onChange={update} />}
+        {tab === "about" && <AboutSection auto={settings.check_updates} onAuto={(check_updates) => update({ check_updates })} />}
         {tab === "look" && (
           <div className="field">
             <span className="label">Настроение</span>

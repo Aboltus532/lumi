@@ -1,6 +1,6 @@
 [package]
 name = "lumi"
-version = "0.5.1"
+version = "0.5.2"
 description = "Lumi: a free, local-first desktop assistant"
 edition = "2021"
 license = "MIT"
@@ -24,6 +24,8 @@ futures-util = "0.3"
 # API keys live in Windows Credential Manager, never in settings.json.
 keyring = { version = "3", features = ["windows-native"] }
 tauri-plugin-global-shortcut = "2"
+# Signed updates from GitHub releases.
+tauri-plugin-updater = "2"
 # Voice: microphone capture, WAV for whisper.cpp, verified downloads.
 cpal = "0.15"
 hound = "3.5"
