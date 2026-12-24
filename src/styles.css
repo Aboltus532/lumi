@@ -1503,6 +1503,16 @@ legend {
   align-self: flex-start;
 }
 
+.examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.examples button[aria-pressed="true"] {
+  border-color: var(--lamp);
+}
+
 .size input {
   width: 100%;
 }

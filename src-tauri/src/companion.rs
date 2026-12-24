@@ -9,7 +9,13 @@ use crate::{
 };
 use serde::Serialize;
 use serde_json::{json, Value};
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
+    time::Duration,
+};
 use tauri::{AppHandle, Emitter, Manager};
 
 /// Moods and gestures the character can show. The interface knows the same names.
@@ -142,21 +148,26 @@ fn phrase(event: &Event) -> Option<Line> {
     Some(parse(&pick(lines).replace("{g}", &p.name).replace("{t}", &duration(p.session_minutes))))
 }
 
-/// Asks the chosen model for a fresh line.
-async fn invent(cfg: &Settings, event: &Event) -> Result<Line, String> {
+fn facts(event: &Event) -> String {
     let (what, p) = match event {
         Event::Started(p) => ("The user has just started this game", p),
         Event::StillPlaying(p) => ("The user keeps playing this game", p),
         Event::Finished(p) => ("The user has just closed this game", p),
     };
-    let facts = format!(
+    format!(
         "{what}: {:?}. This session: {} min. Total that you have seen: {} h.\n\
-         React out loud as their companion: one short lively sentence, at most 15 words, in the language you normally \
-         use with the user. Refer to something specific about this game if you know it; never invent what happened in it. \
-         Do not ask to do anything.",
+         Refer to something specific about this game if you know it; never invent what happened in it.",
         p.name,
         p.session_minutes,
         p.total_minutes / 60
+    )
+}
+
+/// Asks the chosen model for a fresh line about what has just happened.
+async fn invent(cfg: &Settings, facts: String) -> Result<Line, String> {
+    let facts = format!(
+        "{facts}\nReact out loud as their companion: one short lively sentence, at most 15 words, in the language you \
+         normally use with the user. Do not ask to do anything."
     );
     let mut history = llm::start_conversation(cfg, &[Message { role: "user".into(), content: facts }]);
     teach_tags(&mut history);
@@ -181,7 +192,7 @@ async fn react(app: &AppHandle, cfg: &Settings, event: &Event) -> Result<(), Str
     let (line, problem) = match cfg.reactions.games {
         ReactionMode::Off => return Ok(()),
         ReactionMode::Phrases => (phrase(event), Ok(())),
-        ReactionMode::Ai => match invent(cfg, event).await {
+        ReactionMode::Ai => match invent(cfg, facts(event)).await {
             Ok(line) => (Some(line), Ok(())),
             Err(e) => (phrase(event), Err(e)), // better a ready phrase than silence
         },
@@ -227,12 +238,35 @@ pub async fn preview(app: &AppHandle) -> Result<(), String> {
 }
 
 pub fn poke(app: &AppHandle, part: &str) {
-    let lines: &[&str] = match part {
-        "head" => &["[happy] Приятно!", "[shy] Ой… спасибо.", "[relaxed] Ещё чуть-чуть…", "[happy][laugh] Причёску испортите!"],
-        _ => &["[surprised] Ой!", "[happy][laugh] Щекотно!", "[happy][wave] Я здесь!", "[relaxed][nod] Чем помочь?", "[surprised][shrug] Что такое?"],
+    /// One answer at a time, however fast the user clicks.
+    static ANSWERING: AtomicBool = AtomicBool::new(false);
+    let (lines, tag, facts): (&[&str], _, _) = match part {
+        "head" => (
+            &["[happy] Приятно!", "[shy] Ой… спасибо.", "[relaxed] Ещё чуть-чуть…", "[happy][laugh] Причёску испортите!"],
+            "happy",
+            "The user has just patted you on the head.",
+        ),
+        _ => (
+            &["[surprised] Ой!", "[happy][laugh] Щекотно!", "[happy][wave] Я здесь!", "[relaxed][nod] Чем помочь?", "[surprised][shrug] Что такое?"],
+            "surprised",
+            "The user has just poked you with the mouse to get your attention.",
+        ),
     };
     let cfg = app.state::<AppState>().settings.get();
-    show(app, &parse(pick(lines)), cfg.reactions.speak);
+    if cfg.reactions.games != ReactionMode::Ai {
+        return show(app, &parse(pick(lines)), cfg.reactions.speak);
+    }
+    if ANSWERING.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    // The face answers at once, the words come when the model has them.
+    let _ = app.emit("mood", tag);
+    let (app, spare) = (app.clone(), parse(pick(lines)));
+    tauri::async_runtime::spawn(async move {
+        let line = invent(&cfg, facts.into()).await.unwrap_or(spare);
+        show(&app, &line, cfg.reactions.speak);
+        ANSWERING.store(false, Ordering::SeqCst);
+    });
 }
 
 #[cfg(test)]

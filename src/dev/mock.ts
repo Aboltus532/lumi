@@ -14,6 +14,7 @@ let settings: Settings = {
   voice: { stt_model: "stt-base", language: "ru", speak_replies: true, tts_voice: "neural:tts-denis", push_to_talk: "F9" },
   avatar: { enabled: false, character: "avatar-cardigan", click_through: false },
   reactions: { games: "phrases", every_minutes: 45, speak: true, added: [], ignored: ["player.exe"] },
+  persona: { enabled: true, texts: {} },
   tools_enabled: true,
   mcp_servers: { files: { command: "npx", args: ["-y", "demo-server"], env: {}, disabled: false } },
 };
@@ -153,6 +154,10 @@ export function install() {
           return new ArrayBuffer(0);
         case "avatar_list":
           return [...["cardigan", "violet", "jacket", "vita", "vivi", "victoria", "shino", "shibu", "fumiriya", "seed-san"].map((id, i) => ({ id: `avatar-${id}`, title: id, license: "pixiv, CC0", size: 15e6, installed: i === 0, custom: false })), { id: "file:my.vrm", title: "my", license: "", size: 9e6, installed: true, custom: true }];
+        case "persona_create":
+          await wait(400);
+          console.log("portrait", (args.picture as string).length);
+          return { text: "Ты мягкая и внимательная. Говоришь негромко, любишь слова «давай по порядку» и вечера с какао.", seen: true };
         case "games_status":
           return { current: { exe: "lighthouse.exe", name: "Маяк", session_minutes: 72, total_minutes: 1300 }, programs: [["notes.exe", "Заметки"], ["paint.exe", "Рисунок"]] };
         case "companion_poke":

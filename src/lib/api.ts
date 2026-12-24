@@ -25,6 +25,12 @@ export interface ReactionSettings {
   ignored: string[];
 }
 
+export interface PersonaSettings {
+  enabled: boolean;
+  /** Personality text by character id. */
+  texts: Record<string, string>;
+}
+
 /** Something the character says on her own, with moods and gestures. */
 export interface Line {
   text: string;
@@ -53,6 +59,7 @@ export interface Settings {
   voice: VoiceSettings;
   avatar: AvatarSettings;
   reactions: ReactionSettings;
+  persona: PersonaSettings;
   tools_enabled: boolean;
   mcp_servers: Record<string, McpServerConfig>;
 }
@@ -245,6 +252,11 @@ export const avatarList = () => invoke<Character[]>("avatar_list");
 export const avatarSet = (avatar: AvatarSettings) => invoke<void>("avatar_set", { avatar });
 export const avatarAdd = () => invoke<string | null>("avatar_add");
 export const avatarRemove = (id: string) => invoke<void>("avatar_remove", { id });
+/** Whether messages to this server leave the computer. */
+export const isCloud = (url: string) => !/^https?:\/\/(localhost|127\.|\[::1\])/.test(url.trim());
+/** `picture` is a JPEG in base64; `seen` tells whether the model looked at it. */
+export const personaCreate = (picture: string, hint: string) => invoke<{ text: string; seen: boolean }>("persona_create", { picture, hint });
+export const personaKeep = (character: string, text: string, replace: boolean) => invoke<void>("persona_keep", { character, text, replace });
 export const gamesStatus = () => invoke<GamesStatus>("games_status");
 export const companionPoke = (part: string) => invoke<void>("companion_poke", { part });
 export const companionPreview = () => invoke<void>("companion_preview");

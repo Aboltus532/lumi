@@ -1,6 +1,7 @@
 import { Plus, Trash2, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { avatarAdd, avatarList, avatarRemove, avatarSet, AvatarSettings, Character, errorText, formatMB, getSettings, openLink, voiceDownload } from "../lib/api";
+import { ensurePersona } from "../lib/persona";
 import { Place, setSize, SIZE_LIMITS, useSize } from "../lib/size";
 
 const pictures = import.meta.glob<string>("../assets/avatars/*.webp", { eager: true, query: "?url", import: "default" });
@@ -23,6 +24,7 @@ export default function Characters() {
   const [list, setList] = useState<Character[]>([]);
   const [avatar, setAvatar] = useState<AvatarSettings | null>(null);
   const [progress, setProgress] = useState<Record<string, number>>({});
+  const [inventing, setInventing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = () => avatarList().then(setList).catch((e) => setError(errorText(e)));
@@ -34,14 +36,16 @@ export default function Characters() {
   }, []);
 
   async function apply(patch: Partial<AvatarSettings>) {
-    if (!avatar) return;
+    if (!avatar) return false;
     const next = { ...avatar, ...patch };
     setError(null);
     try {
       await avatarSet(next);
       setAvatar(next);
+      return true;
     } catch (e) {
       setError(errorText(e));
+      return false;
     }
   }
 
@@ -62,7 +66,13 @@ export default function Characters() {
         setProgress(({ [c.id]: _, ...rest }) => rest);
       }
     }
-    await apply({ character: c.id });
+    await moveIn(c.id);
+  }
+
+  async function moveIn(id: string) {
+    if (!(await apply({ character: id }))) return;
+    await ensurePersona(id, () => setInventing(true)).catch((e) => setError(`Характер не придумался: ${errorText(e)}`));
+    setInventing(false);
   }
 
   async function add() {
@@ -71,7 +81,7 @@ export default function Characters() {
       const id = await avatarAdd();
       if (!id) return;
       await refresh();
-      await apply({ character: id });
+      await moveIn(id);
     } catch (e) {
       setError(errorText(e));
     }
@@ -125,6 +135,11 @@ export default function Characters() {
       {error && (
         <div className="banner error" role="alert">
           {error}
+        </div>
+      )}
+      {inventing && (
+        <div className="banner notice" role="status">
+          Модель смотрит на персонажа и придумывает характер…
         </div>
       )}
       <div className="characters">

@@ -121,6 +121,15 @@ export class Stage {
     return y < neck.y ? (neck.y - y < height * 0.24 ? "head" : null) : "body";
   }
 
+  /** A still portrait as a JPEG data URL. */
+  snapshot() {
+    this.scene.background = new THREE.Color(0x8fa3b5);
+    this.renderer.render(this.scene, this.camera);
+    const url = this.canvas.toDataURL("image/jpeg", 0.88);
+    this.scene.background = null;
+    return url;
+  }
+
   /** Size 1 shows the whole body from edge to edge, more comes closer. */
   setSize(size: number) {
     this.size = size;

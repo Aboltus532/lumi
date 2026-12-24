@@ -1,6 +1,6 @@
 [package]
 name = "lumi"
-version = "0.5.0"
+version = "0.5.1"
 description = "Lumi: a free, local-first desktop assistant"
 edition = "2021"
 license = "MIT"

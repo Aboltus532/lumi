@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { errorText, getSettings, hasApiKey, listModels, ProviderKind, saveSettings, setApiKey, Settings } from "../lib/api";
 import { applyLook, currentLook, LOOKS } from "../lib/look";
+import PersonaSection from "./PersonaSection";
 import ReactionsSection from "./ReactionsSection";
 import ToolsSection from "./ToolsSection";
 import VoiceSection from "./VoiceSection";
@@ -13,6 +14,7 @@ const PRESETS: { name: string; provider: ProviderKind; base_url: string; hint: s
 
 const TABS = [
   ["model", "Модель"],
+  ["persona", "Характер"],
   ["voice", "Голос"],
   ["reactions", "Реакции"],
   ["tools", "Инструменты"],
@@ -66,6 +68,12 @@ export default function SettingsPanel() {
       setError(errorText(e));
       return false;
     }
+  }
+
+  function addPersona(character: string, text: string) {
+    const add = (s: Settings | null) => s && { ...s, persona: { ...s.persona, texts: { ...s.persona.texts, [character]: text } } };
+    setStored(add);
+    setSettings(add);
   }
 
   async function refreshModels() {
@@ -156,12 +164,9 @@ export default function SettingsPanel() {
               <input id="temperature" type="range" min={0} max={2} step={0.1} value={settings.temperature} onChange={(e) => update({ temperature: Number(e.target.value) })} />
               <small>Меньше — точнее и предсказуемее, больше — разнообразнее.</small>
             </div>
-            <div className="field">
-              <label htmlFor="system">Характер и правила для Lumi</label>
-              <textarea id="system" rows={5} value={settings.system_prompt} onChange={(e) => update({ system_prompt: e.target.value })} />
-            </div>
           </>
         )}
+        {tab === "persona" && <PersonaSection settings={settings} onChange={update} onSave={save} onCreated={addPersona} />}
         {tab === "voice" && <VoiceSection voice={settings.voice} onChange={(patch) => update({ voice: { ...settings.voice, ...patch } })} />}
         {tab === "reactions" && <ReactionsSection settings={settings} dirty={dirty} onChange={update} />}
         {tab === "look" && (

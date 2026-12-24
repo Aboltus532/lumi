@@ -21,6 +21,7 @@ pub struct Settings {
     pub voice: VoiceSettings,
     pub avatar: AvatarSettings,
     pub reactions: ReactionSettings,
+    pub persona: PersonaSettings,
     /// Lets the model call tools; every tool with side effects still asks first.
     pub tools_enabled: bool,
     pub mcp_servers: BTreeMap<String, crate::mcp::ServerConfig>,
@@ -39,6 +40,7 @@ impl Default for Settings {
             voice: VoiceSettings::default(),
             avatar: AvatarSettings::default(),
             reactions: ReactionSettings::default(),
+            persona: PersonaSettings::default(),
             tools_enabled: true,
             mcp_servers: BTreeMap::new(),
         }
@@ -80,6 +82,15 @@ pub struct AvatarSettings {
     pub character: String,
     /// Mouse clicks go through the avatar to whatever is behind it.
     pub click_through: bool,
+}
+
+/// Experimental: a separate personality for each character.
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct PersonaSettings {
+    pub enabled: bool,
+    /// Personality text by character id.
+    pub texts: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -134,6 +145,15 @@ impl SettingsStore {
     }
 
     pub fn save(&self, settings: Settings) -> io::Result<()> {
+        self.update(|s| *s = settings).map(|_| ())
+    }
+
+    /// Changes part of the settings. The lock is held to the end, so simultaneous
+    /// changes neither lose each other nor fight over the temp file.
+    pub fn update(&self, change: impl FnOnce(&mut Settings)) -> io::Result<Settings> {
+        let mut current = self.current.write().expect("settings lock poisoned");
+        let mut settings = current.clone();
+        change(&mut settings);
         if let Some(dir) = self.path.parent() {
             fs::create_dir_all(dir)?;
         }
@@ -141,8 +161,8 @@ impl SettingsStore {
         let tmp = self.path.with_extension("json.tmp");
         fs::write(&tmp, serde_json::to_vec_pretty(&settings).map_err(io::Error::other)?)?;
         fs::rename(&tmp, &self.path)?;
-        *self.current.write().expect("settings lock poisoned") = settings;
-        Ok(())
+        *current = settings.clone();
+        Ok(settings)
     }
 }
 
@@ -199,6 +219,20 @@ mod tests {
         s.base_url = "http://localhost:1234/v1".into();
         store.save(s.clone()).unwrap();
         assert_eq!(SettingsStore::load(dir.clone()).get(), s);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn simultaneous_changes_are_all_kept() {
+        let dir = std::env::temp_dir().join(format!("lumi-settings-race-{}", std::process::id()));
+        let store = SettingsStore::load(dir.clone());
+        std::thread::scope(|scope| {
+            for i in 0..16 {
+                let store = &store;
+                scope.spawn(move || store.update(|s| drop(s.persona.texts.insert(i.to_string(), "x".into()))).unwrap());
+            }
+        });
+        assert_eq!(SettingsStore::load(dir.clone()).get().persona.texts.len(), 16);
         fs::remove_dir_all(dir).unwrap();
     }
 }

@@ -44,13 +44,39 @@ fn base(cfg: &Settings) -> &str {
 
 /// The conversation in wire format, starting with the system prompt.
 pub fn start_conversation(cfg: &Settings, messages: &[Message]) -> Vec<Value> {
-    let system = cfg.system_prompt.trim();
+    let mut system = cfg.system_prompt.trim().to_owned();
+    if let Some(persona) = crate::persona::instructions(cfg) {
+        system = format!("{system}\n\n{persona}").trim().to_owned();
+    }
     let mut out = Vec::with_capacity(messages.len() + 1);
     if !system.is_empty() {
         out.push(json!({"role": "system", "content": system}));
     }
     out.extend(messages.iter().map(|m| json!({"role": m.role, "content": m.content})));
     out
+}
+
+/// One user message, optionally with a JPEG in base64.
+pub fn user_message(provider: ProviderKind, text: &str, picture: Option<&str>) -> Value {
+    match (provider, picture) {
+        (_, None) => json!({"role": "user", "content": text}),
+        (ProviderKind::Ollama, Some(p)) => json!({"role": "user", "content": text, "images": [p]}),
+        (ProviderKind::OpenAiCompatible, Some(p)) => json!({"role": "user", "content": [
+            {"type": "text", "text": text},
+            {"type": "image_url", "image_url": {"url": format!("data:image/jpeg;base64,{p}")}},
+        ]}),
+    }
+}
+
+/// Whether the chosen Ollama model understands pictures.
+pub async fn ollama_can_see(cfg: &Settings) -> Result<bool, String> {
+    let req = client().post(format!("{}/api/show", base(cfg))).json(&json!({"model": cfg.model})).timeout(Duration::from_secs(15));
+    let resp = req.send().await.map_err(|e| connect_error(cfg, e))?;
+    if resp.status() == reqwest::StatusCode::NOT_FOUND {
+        return Err(format!("В Ollama нет модели «{}». Выберите другую в настройках.", cfg.model));
+    }
+    let v: Value = resp.json().await.unwrap_or_default();
+    Ok(v["capabilities"].as_array().is_some_and(|c| c.iter().any(|x| x == "vision")))
 }
 
 /// Records the model's tool calls so the next request can refer to them.

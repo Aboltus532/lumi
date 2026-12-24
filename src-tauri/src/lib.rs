@@ -4,6 +4,7 @@ mod companion;
 mod games;
 mod llm;
 mod mcp;
+mod persona;
 mod net;
 mod plugins;
 mod proc;
@@ -321,6 +322,27 @@ fn steam_launch(id: u32) -> Result<(), String> {
     steam::launch(id)
 }
 
+/// Asks the model for a personality that fits the character; the page keeps or edits the answer.
+#[tauri::command]
+async fn persona_create(state: State<'_, AppState>, voice: State<'_, VoiceEngine>, picture: String, hint: String) -> Result<persona::Persona, String> {
+    let cfg = state.settings.get();
+    let key = settings::api_key().ok().flatten();
+    persona::create(&cfg, key.as_deref(), &voice.root, &picture, &hint).await
+}
+
+/// Stores a finished personality and touches nothing else: the user may have changed other
+/// settings while the model was writing. Without `replace` an existing text stays.
+#[tauri::command]
+fn persona_keep(state: State<'_, AppState>, character: String, text: String, replace: bool) -> Result<(), String> {
+    let kept = state.settings.update(|s| {
+        let slot = s.persona.texts.entry(character).or_default();
+        if replace || slot.trim().is_empty() {
+            *slot = text;
+        }
+    });
+    kept.map(|_| ()).map_err(|e| format!("Не удалось сохранить настройки: {e}"))
+}
+
 // ---- games and reactions ---------------------------------------------------
 
 /// What Lumi sees now, for the settings page.
@@ -365,8 +387,7 @@ async fn avatar_model(state: State<'_, AppState>, voice: State<'_, VoiceEngine>)
 /// Applies at once: choosing a character needs no separate "Save".
 #[tauri::command]
 async fn avatar_set(app: AppHandle, state: State<'_, AppState>, avatar: AvatarSettings) -> Result<(), String> {
-    let cfg = Settings { avatar, ..state.settings.get() };
-    state.settings.save(cfg.clone()).map_err(|e| format!("Не удалось сохранить настройки: {e}"))?;
+    let cfg = state.settings.update(|s| s.avatar = avatar).map_err(|e| format!("Не удалось сохранить настройки: {e}"))?;
     apply_avatar(&app, &cfg)
 }
 
@@ -534,6 +555,8 @@ pub fn run() {
             steam_launch,
             avatar_model,
             avatar_list,
+            persona_create,
+            persona_keep,
             games_status,
             companion_poke,
             companion_preview,

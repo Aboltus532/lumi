@@ -1,11 +1,11 @@
 import { X } from "lucide-react";
 import { useEffect, useState } from "react";
-import { companionPreview, errorText, GamesStatus, gamesStatus, ReactionMode, Settings } from "../lib/api";
+import { companionPreview, errorText, GamesStatus, gamesStatus, isCloud, ReactionMode, Settings } from "../lib/api";
 
 const MODES: [ReactionMode, string, string][] = [
   ["off", "Выключены", "Lumi не комментирует игры."],
   ["phrases", "Готовые фразы", "Без интернета и без модели."],
-  ["ai", "Через ИИ", "Реплику про конкретную игру придумывает ваша модель."],
+  ["ai", "Через ИИ", "Реплики про игру и ответы на щелчки придумывает ваша модель, в своём характере."],
 ];
 
 const time = (minutes: number) => (minutes < 60 ? `${minutes} мин` : `${Math.floor(minutes / 60)} ч ${minutes % 60} мин`);
@@ -38,7 +38,7 @@ export default function ReactionsSection({ settings, dirty, onChange }: { settin
     setBusy(false);
   }
 
-  const cloud = !/^https?:\/\/(localhost|127\.|\[::1\])/.test(settings.base_url);
+  const cloud = isCloud(settings.base_url);
   const others = status?.programs.filter(([exe]) => exe !== status.current?.exe && !r.added.includes(exe) && !r.ignored.includes(exe)) ?? [];
   const marked = [...r.added.map((exe) => [exe, "игра"]), ...r.ignored.map((exe) => [exe, "не игра"])];
 
